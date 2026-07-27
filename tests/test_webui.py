@@ -108,6 +108,53 @@ def test_plan_start_and_run_to_done(server):
     # second job while one is live -> 409 is covered by the manager test below
 
 
+def test_plan_start_book_to_done(server):
+    """Format=book works end-to-end on the dashboard API (plan → start → done)."""
+    plan = _post(server, "/api/plan", {"topic": "a short handbook on focus", "mode": "book"})
+    assert plan["approaches"] and plan["approaches"][0]["raw"]
+    raw = plan["approaches"][0]["raw"]
+    assert "premise" in raw and "themes" in raw
+    d = _post(server, "/api/start", {"topic": "a short handbook on focus", "mode": "book",
+                                     "units": 1, "approach": raw})
+    job = _wait_job(server, d["job"])
+    assert job["status"] == "done", job
+    assert job["project"]
+    st = _get(server, "/api/state")
+    mine = next(p for p in st["projects"] if p["id"] == job["project"])
+    assert mine["mode"] == "book"
+    assert mine["phase"] == "done"
+    pj = _get(server, f"/api/project?project={job['project']}")
+    assert pj["status"]["mode"] == "book"
+    assert pj["status"]["num_chapters"] == 1
+
+
+def test_pause_endpoint_marks_job_paused(server):
+    """POST /api/pause sets the control flag; the job finishes as paused (not done)."""
+    import threading
+    import time
+
+    from writingagent.webui import server as srv
+
+    go = threading.Event()
+
+    def body(job):
+        go.wait(timeout=5)
+        # Spin until pause is requested (mirrors a long draft step).
+        for _ in range(100):
+            if job.control.pause:
+                job.log("saw pause flag")
+                return
+            time.sleep(0.02)
+        raise AssertionError("pause flag never set")
+
+    job = srv._jobs.start("test", "pause-proj", body)
+    _post(server, "/api/pause", {"job": job.id})
+    go.set()
+    done = _wait_job(server, job.id)
+    assert done["status"] == "paused"
+    assert any("pause requested" in (e.get("line") or "") for e in job.events if e.get("t") == "log")
+
+
 def test_only_one_live_job(server):
     from writingagent.webui import server as srv
     started = {"go": False}

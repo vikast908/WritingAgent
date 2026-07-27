@@ -857,7 +857,12 @@ class Handler(BaseHTTPRequestHandler):
         job = _jobs.jobs.get(body.get("job", ""))
         if not job:
             return self._err("unknown job", 404)
+        if job.status != "running":
+            return self._err(f"job is {job.status}, not running", 400)
         job.control.pause = True
+        # Immediate feedback in the live log (pause itself lands after the current
+        # write/critique step — model calls can't be aborted mid-token).
+        job.log("[i] pause requested — finishing the current step, then stopping (resumable)")
         self._json({"ok": True})
 
     def _review(self, body: dict) -> None:

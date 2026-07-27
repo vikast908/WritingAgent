@@ -38,10 +38,17 @@ def _index_path(uid: str):
     return brain.user_dir(uid) / "skills_index.json"
 
 
+# System skills always refreshed from the bundle (user edits to these are overwritten
+# on seed so the petergyang/no-ai-slop contract stays current).
+_FORCE_SEED: frozenset[str] = frozenset({"no-ai-slop.md"})
+REQUIRED_SKILL = "no-ai-slop"   # pinned into every unit's skill list before write/commit
+
+
 def seed_builtin(uid: str) -> int:
     """Copy the bundled seed skills (resources/seeds/skills/) into the user's library
     if absent. The bundle is the single source; the copies in the user's brain library
-    are the editable location."""
+    are the editable location. Required system skills in `_FORCE_SEED` are always
+    overwritten so defaults (e.g. no-ai-slop) cannot drift."""
     src = Path(__file__).resolve().parent / "resources" / "seeds" / "skills"
     if not src.exists():
         return 0
@@ -50,10 +57,45 @@ def seed_builtin(uid: str) -> int:
     n = 0
     for p in src.glob("*.md"):
         target = dst / p.name
-        if not target.exists():
-            target.write_text(p.read_text(encoding="utf-8"), encoding="utf-8")
+        text = p.read_text(encoding="utf-8")
+        # Required system skills are refreshed when the bundle changes; other seeds
+        # install only once so user edits stick.
+        if not target.exists() or (
+                p.name in _FORCE_SEED and target.read_text(encoding="utf-8") != text):
+            target.write_text(text, encoding="utf-8")
             n += 1
+    # Standing preferences + watch list from the no-ai-slop defaults.
+    brain.seed_default_preferences(uid)
     return n
+
+
+def load_required_skill(uid: str) -> tuple[str, str] | None:
+    """Return (name, body) for the required no-ai-slop skill, seeding first if needed."""
+    seed_builtin(uid)
+    path = brain.skills_dir(uid) / f"{REQUIRED_SKILL}.md"
+    if not path.exists():
+        # Fall back to the bundle directly (fresh checkout / missing user skills dir).
+        bundled = (Path(__file__).resolve().parent / "resources" / "seeds" / "skills"
+                   / f"{REQUIRED_SKILL}.md")
+        if not bundled.exists():
+            return None
+        body = bundled.read_text(encoding="utf-8")
+    else:
+        body = path.read_text(encoding="utf-8")
+    return REQUIRED_SKILL, body
+
+
+def pin_required_skills(uid: str, pairs: list[tuple[str, str]] | None,
+                        *, limit: int = 4) -> list[tuple[str, str]]:
+    """Prepend the required no-ai-slop skill and dedupe by name. Caps the list so the
+    writer still gets at most `limit` skill pages (required always occupies slot 1)."""
+    pairs = list(pairs or [])
+    req = load_required_skill(uid)
+    if not req:
+        return pairs[:limit]
+    name, body = req
+    rest = [(n, b) for n, b in pairs if n != name]
+    return [(name, body)] + rest[: max(0, limit - 1)]
 
 
 def load_index(uid: str) -> dict:

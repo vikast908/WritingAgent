@@ -19,6 +19,7 @@ from .common import (
     _BUDGET_PAUSE_MSG,
     _NONFICTION_RE,
     _apply_run_control,
+    _pause_requested,
     _base_run_state,
     _crit_better,
     _deep_docs,
@@ -107,7 +108,7 @@ def start_book(
         **_base_run_state(uid, abstract, intake=intake, author=author,
                           max_revisions=max_revisions, autonomous=autonomous,
                           humanize=humanize, settings=settings),
-        "book_id": book_id,
+        "book_id": book_id, "mode": "book",
         "phase": "chapters", "num_chapters": len(toc.chapters),
         "consolidate_every": settings.consolidate_every,
         "current_chapter": 1,
@@ -237,14 +238,16 @@ def _run(cfg: ModelConfig, uid: str, book_id: str, *, force: bool = False,
                         research_on=bool(state.get("use_researcher")), has_canon=True,
                         draft=lambda extra, _pf=pf, _n=n: _process_chapter(
                             cfg, paths, plan, toc, store, state, _n, log,
-                            prefetched=_pf, ask=ask, extra_context=extra),
+                            prefetched=_pf, ask=ask, extra_context=extra, control=control),
                         research=lambda q, _bp=blueprint: agentic.unit_research(cfg, plan, _bp, q, log),
                         read_canon=lambda q: store.canon_context(),
                     )
                     outcome = agentic.run_unit(cfg, state, ops=ops, log=log)
                 else:
                     outcome = _process_chapter(cfg, paths, plan, toc, store, state, n, log,
-                                               prefetched=pf, ask=ask)
+                                               prefetched=pf, ask=ask, control=control)
+                if outcome == "pause":
+                    return state
                 if outcome == "escalate":
                     _mark_escalated(state, paths, "chapter",
                                     f"[!] Chapter {n} escalated. Resolve with `review` then `run`.",
@@ -363,14 +366,17 @@ def _book_run_ops(cfg, paths, plan, toc, store, prefetch, pool, log, ask, contro
             research_on=bool(state.get("use_researcher")), has_canon=True,
             draft=lambda extra, _pf=pf, _n=n: _process_chapter(
                 cfg, paths, plan, toc, store, state, _n, log,
-                prefetched=_pf, ask=ask, extra_context=extra),
+                prefetched=_pf, ask=ask, extra_context=extra, control=control),
             research=lambda q, _bp=blueprint: agentic.unit_research(cfg, plan, _bp, q, log),
             read_canon=lambda q: _read_canon_slice(store, q),
         )
-        if agentic.run_unit(cfg, state, ops=ops, log=log) == "escalate":
+        result = agentic.run_unit(cfg, state, ops=ops, log=log)
+        if result == "escalate":
             _mark_escalated(state, paths, "chapter",
                             f"[!] Chapter {n} escalated. Resolve with `review` then `run`.",
                             log)
+            return "pause"
+        if result == "pause":
             return "pause"
         state["committed"] += 1
         state["current_chapter"] = n + 1
@@ -623,7 +629,7 @@ def _chapter_fetch(cfg, paths, plan, toc, state, n, log) -> dict:
 
 
 def _process_chapter(cfg, paths, plan, toc, store, state, n, log, prefetched=None,
-                     ask=None, extra_context=None) -> str:
+                     ask=None, extra_context=None, control=None) -> str:
     llm.set_unit(f"ch{n:02d}")
     blueprint = toc.chapters[n - 1]
     # Resume guard: if this chapter was already committed on a prior run but the
@@ -656,11 +662,18 @@ def _process_chapter(cfg, paths, plan, toc, store, state, n, log, prefetched=Non
     images: list[str] | None = fetched.get("images")
     context = (research_prefix + base_context) if research_prefix else base_context
 
-    skill_pairs = fetched.get("skills") or []
+    skill_pairs = skills_mod.pin_required_skills(
+        paths.uid, fetched.get("skills") or [], limit=4)
     skill_names = [name for name, _ in skill_pairs]
     skill_bodies = [body for _, body in skill_pairs]
     watch = brain.read_text(brain.watch_list(paths.uid))
-    requirements = (state.get("intake") or "").strip() or None  # author's upfront answers
+    # Author intake + standing preferences (no-ai-slop defaults + user corrections).
+    requirements = (state.get("intake") or "").strip() or None
+    prefs = (brain.user_preferences_text(paths.uid) or "").strip()
+    if prefs:
+        pref_block = ("STANDING PREFERENCES (honor always — no-ai-slop + user taste):\n"
+                      + prefs)
+        requirements = (requirements.rstrip() + "\n\n" + pref_block) if requirements else pref_block
 
     instruction = brain.read_text(paths.instruction_of(n))  # from a prior review, if any
     fix_notes = instruction
@@ -724,6 +737,13 @@ def _process_chapter(cfg, paths, plan, toc, store, state, n, log, prefetched=Non
     judge_note = ""
     log(f"\n== Chapter {n}: {blueprint.title} ==")
     for attempt in range(max_rev + 1):
+        # Live pause (web Pause / TUI esc): honor between attempts, and after a write
+        # before the next critique/revision. Mid-token calls still finish first.
+        if _pause_requested(control):
+            if draft:
+                brain.write_text(paths.ch_draft(n), draft)
+            log("[i] paused on request - resumable. Run again to continue.")
+            return "pause"
         if attempt == 0 and n_div > 1 and not base_draft:
             duel = None
             if state.get("skill_duels") and skill_pairs:
@@ -742,6 +762,10 @@ def _process_chapter(cfg, paths, plan, toc, store, state, n, log, prefetched=Non
             draft = _write(fix_notes, base_draft)
             _save_version(paths, _unit_tag, draft,
                           label="draft" if attempt == 0 else f"revision {attempt}")
+            if _pause_requested(control):
+                brain.write_text(paths.ch_draft(n), draft)
+                log("[i] paused on request - resumable. Run again to continue.")
+                return "pause"
             log("   critiquing...")
             crit = _critique(draft)
         glimpse = _draft_glimpse(draft)
@@ -818,6 +842,11 @@ def _process_chapter(cfg, paths, plan, toc, store, state, n, log, prefetched=Non
                 "reason": "evidence gap", "result": f"+{len(brief)} chars"})
         base_draft = draft   # revise the latest attempt, not regenerate from notes alone
 
+    if _pause_requested(control):
+        if draft:
+            brain.write_text(paths.ch_draft(n), draft)
+        log("[i] paused on request - resumable. Run again to continue.")
+        return "pause"
     assert crit is not None and best is not None
     if approved_attempt >= 0 or state.get("autonomous"):
         draft, crit, first_pass = _finalize_unit(
@@ -849,17 +878,22 @@ def _commit(cfg, paths, plan, blueprint, store, n, draft, skill_names, first_pas
     # preserves content, so the facts are identical. strict=True: a failed summary or
     # extraction aborts the commit (nothing written -> the resume guard re-runs the
     # chapter), exactly as the sequential version did.
+    #
+    # no-ai-slop (petergyang/no-ai-slop): EVERY unit runs the de-slop pass before the
+    # chapter file is written, even when the humanize setting is off. Non-negotiable.
     known = store.canon_context()
     tasks = {
         "summary": lambda: nodes.summarize_chapter(cfg, blueprint, draft),
         "extraction": lambda: nodes.extract_canon(cfg, blueprint, draft, known),
+        "deslop": lambda: humanizer.humanize(cfg, draft, register),
     }
-    if humanize:
-        log("   humanizing...")
-        tasks["humanized"] = lambda: humanizer.humanize(cfg, draft, register)
+    log("   [no-ai-slop] de-slop pass before commit...")
     out = concurrency.gather(tasks, strict=True)
 
-    final = out.get("humanized") or draft
+    final = out.get("deslop") or draft
+    # Ensure the required skill is credited on the efficacy index.
+    if skills_mod.REQUIRED_SKILL not in (skill_names or []):
+        skill_names = [skills_mod.REQUIRED_SKILL, *(skill_names or [])]
     extraction = out["extraction"]
     # Crash-safety ordering (A-016): the canon (the durable knowledge base) is committed to
     # SQLite + rendered to markdown BEFORE the chapter .md - which is the resume guard's

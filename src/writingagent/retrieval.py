@@ -120,10 +120,17 @@ def relevant_skills(
 
     When use_embeddings=True and sentence-transformers is installed, ranks by semantic
     cosine similarity. Otherwise ranks by Jaccard token overlap (the v1 default).
+
+    Always pins the required `no-ai-slop` skill first (petergyang/no-ai-slop) so every
+    unit's writer/critic sees the contract even when retrieval would not surface it.
     """
+    from . import skills as skills_mod
+
     sdir = brain.skills_dir(uid)
+    # Seed on first touch so a fresh user always has no-ai-slop + default preferences.
+    skills_mod.seed_builtin(uid)
     if not sdir.exists():
-        return []
+        return skills_mod.pin_required_skills(uid, [], limit=limit)
 
     # Collect non-retired skills with genre tags.
     candidates: list[tuple[str, str, list[str], str]] = []  # (name, body, tags_list, tags_text)
@@ -139,7 +146,7 @@ def relevant_skills(
         candidates.append((name, body, tags, fm.get("status", "candidate")))
 
     if not candidates:
-        return []
+        return skills_mod.pin_required_skills(uid, [], limit=limit)
 
     use_sem = use_embeddings and _try_embeddings_available()
 
@@ -149,7 +156,9 @@ def relevant_skills(
         scored = _score_lexical(plan, candidates)
 
     scored.sort(key=lambda t: t[0], reverse=True)
-    return [(name, body) for _, name, body in scored[:limit]]
+    picked = [(name, body) for _, name, body in scored[:limit]]
+    # Pin required skill first; may drop the lowest-ranked pick to stay within limit.
+    return skills_mod.pin_required_skills(uid, picked, limit=max(limit, 1))
 
 
 def _try_embeddings_available() -> bool:

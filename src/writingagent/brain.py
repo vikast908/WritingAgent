@@ -67,6 +67,33 @@ def ensure_user(uid: str = "default") -> Path:
     return d
 
 
+def seed_default_preferences(uid: str = "default") -> int:
+    """Install no-ai-slop standing preferences + watch list as durable defaults.
+
+    - Preferences: merge any missing default lines (never drops user-added prefs).
+      Defaults come from ``slop.DEFAULT_PREFERENCES`` (petergyang/no-ai-slop).
+    - Watch list: written only when missing/empty so user edits stick.
+
+    Returns how many *new* preference lines were added.
+    """
+    from . import slop
+    ensure_user(uid)
+    entries = _parse_preferences(uid)
+    have = {e[0].lower() for e in entries}
+    added = 0
+    # Prepend missing defaults so the no-ai-slop contract sits at the top.
+    missing = [p for p in slop.DEFAULT_PREFERENCES if p.lower() not in have]
+    if missing:
+        for p in reversed(missing):
+            entries.insert(0, [p, 1])
+            added += 1
+        _write_preferences(uid, entries[:_PREF_CAP])
+    watch_path = watch_list(uid)
+    if not (read_text(watch_path) or "").strip():
+        write_text(watch_path, slop.DEFAULT_WATCH_LIST)
+    return added
+
+
 def user_profile(uid: str = "default") -> Path:
     return user_dir(uid) / "profile.md"
 

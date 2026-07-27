@@ -140,9 +140,15 @@ def status(uid: str, book_id: str) -> dict:
     art = ArticlePaths(book_id, uid)
     if art.run_state.exists():
         state = brain.read_json(art.run_state) or {}
+        # Older article run_states always had mode; default for safety.
+        if not state.get("mode"):
+            state = {**state, "mode": "article"}
         return {**state, "open_reviews": []}
     paths = BookPaths(book_id, uid)
     state = brain.read_json(paths.run_state) or {}
+    # Books historically omitted mode (folder implies book); surface it for the UI.
+    if not state.get("mode"):
+        state = {**state, "mode": "book"}
     pending = sorted(p.name for p in paths.reviews.glob("ch*.md")) if paths.reviews.exists() else []
     return {**state, "open_reviews": pending}
 

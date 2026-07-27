@@ -26,6 +26,9 @@ def test_default_render_constraints_byte_identical():
     assert slop.tell_pattern() == slop.tell_pattern("nonfiction")
     assert "NO EM-DASHES" in slop.render_constraints()
     assert "RESEARCHER VOICE" in slop.render_constraints()
+    # petergyang/no-ai-slop pattern bans are part of the default contract
+    assert "BINARY CONTRASTS" in slop.render_constraints()
+    assert "THROAT-CLEARING" in slop.render_constraints()
 
 
 def test_fiction_register_relaxes_em_dash_and_terms():

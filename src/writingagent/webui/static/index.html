@@ -116,13 +116,12 @@ h1,h2,h3{font-family:var(--serif);font-weight:540;letter-spacing:-.01em}
 .csel-btn .csel-lbl{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .csel-btn .chev{color:var(--fg-3);font-size:9px;transition:transform var(--dur-fast)}
 .csel.open .csel-btn .chev{transform:rotate(180deg)}
+/* Menus use position:fixed (set in JS) so overflow:hidden ancestors (topbar, disc panels,
+   settings) never clip them. Absolute fallback kept for the pre-open measure. */
 .csel-menu{position:absolute;top:calc(100% + 4px);left:0;min-width:100%;z-index:var(--z-dropdown);
   background:var(--surface);border-radius:var(--r-lg);box-shadow:var(--shadow-page),0 0 0 1px var(--hair);
-  padding:4px;max-height:280px;overflow:auto;display:none}
+  padding:4px;max-height:min(280px,70vh);overflow:auto;display:none}
 .csel.open .csel-menu{display:block;transform-origin:top;animation:menupop .12s var(--ease-out)}
-.csel.up .csel-menu{top:auto;bottom:calc(100% + 4px)}
-.csel.up.open .csel-menu{transform-origin:bottom}
-.csel.rt .csel-menu{left:auto;right:0}
 .csel-opt{padding:6px 10px;border-radius:var(--r-sm);cursor:pointer;font-size:13px;white-space:nowrap;color:var(--fg-2);
   display:flex;align-items:center;gap:8px}
 .csel-opt:hover{background:var(--fill)}
@@ -166,10 +165,11 @@ body.side-collapsed .foot{display:none}
 .foot{padding:12px 20px;border-top:1px solid var(--hair);font-family:var(--mono);font-size:11px;color:var(--fg-3);line-height:1.7}
 
 #main{flex:1;display:flex;flex-direction:column;min-width:0}
-#topbar{height:50px;display:flex;align-items:center;gap:12px;padding:0 22px;border-bottom:1px solid var(--hair)}
+#topbar{height:50px;display:flex;align-items:center;gap:12px;padding:0 22px;border-bottom:1px solid var(--hair);
+  position:relative;z-index:var(--z-dropdown);flex:none}  /* above #view so theme/mode menus aren't covered */
 #crumb{font-size:12px;color:var(--fg-3)}
 #topbar .spacer{flex:1}
-#view{flex:1;overflow:auto;padding:24px 26px 60px}
+#view{flex:1;overflow:auto;padding:24px 26px 60px;position:relative;z-index:0}
 #view>*{max-width:768px;margin-inline:auto}   /* center horizontally only — don't zero children's top/bottom margins (that collapsed the head's border gap onto the next row) */
 #view::-webkit-scrollbar,#log::-webkit-scrollbar{width:9px}
 #view::-webkit-scrollbar-thumb,#log::-webkit-scrollbar-thumb{background:var(--stroke-soft);border-radius:5px}
@@ -454,7 +454,9 @@ svg.spark{display:block}.axt{font-family:var(--mono);font-size:9.5px;fill:var(--
 #runbadge{display:none;align-items:center;gap:8px;padding:4px 12px;border-radius:9999px;background:var(--fill);
   cursor:pointer;font-family:var(--mono);font-size:11px;color:var(--accent)}
 #runbadge .dot{width:7px;height:7px;border-radius:50%;background:var(--blue-2);animation:pulse 1.3s infinite}
-#themeSelWrap .csel-btn{min-width:104px;font-size:12px;padding:5px 9px}
+#modeSelWrap .modeSeg{background:var(--fill-2)}
+#modeSelWrap .modeSeg button{padding:4px 10px;font-size:11.5px;letter-spacing:.02em}
+#themeSelWrap .csel-btn{min-width:118px;font-size:12px;padding:5px 9px}
 @keyframes pulse{0%,100%{opacity:1}50%{opacity:.3}}
 @keyframes pop{from{opacity:0;transform:translateY(6px) scale(.98)}to{opacity:1;transform:none}}
 @keyframes menupop{from{opacity:0;transform:translateY(-4px) scale(.98)}to{opacity:1;transform:none}}
@@ -518,7 +520,8 @@ input.err,textarea.err,.csel.err .csel-btn{border-color:var(--red)!important}
   <div id="topbar">
     <span id="crumb"></span><span class="spacer"></span>
     <div id="runbadge" role="button" tabindex="0" aria-label="a run is live — open Live run" onclick="go('run')"><span class="dot"></span><span id="runbadgeTxt">running</span></div>
-    <span id="themeSelWrap" class="tipdown" data-tip="appearance"></span>
+    <span id="modeSelWrap" class="tipdown" data-tip="Light / Dark / follow the OS"></span>
+    <span id="themeSelWrap" class="tipdown" data-tip="Color theme — works in light and dark"></span>
   </div>
   <div id="view"></div>
 </main>
@@ -661,26 +664,46 @@ function sel(id,options,current,{none=null,cb=null}={}){
 }
 function selVal(id){const e=document.getElementById(id);return e?(e.dataset.value||''):'';}
 function ctrlVal(id){const e=document.getElementById(id);if(!e)return'';return e.classList.contains('csel')?(e.dataset.value||''):e.value;}
+function _cselClearFixed(menu){if(!menu)return;
+  menu.style.position=menu.style.top=menu.style.left=menu.style.right=menu.style.bottom=
+  menu.style.minWidth=menu.style.maxHeight=menu.style.zIndex='';}
 function cselClose(){document.querySelectorAll('.csel.open').forEach(x=>{
   x.classList.remove('open','up','rt');x.querySelector('.csel-btn').setAttribute('aria-expanded','false');
-  x.querySelectorAll('.csel-opt.hl').forEach(o=>o.classList.remove('hl'));});}
-function cselFlip(c){const menu=c.querySelector('.csel-menu');if(!menu)return;   // keep the menu on-screen
-  const r=c.getBoundingClientRect(),mh=menu.offsetHeight,mw=menu.offsetWidth,below=innerHeight-r.bottom,above=r.top;
-  c.classList.toggle('up',below<mh+16&&above>below);        // flip up when there's no room below
-  c.classList.toggle('rt',r.left+mw>innerWidth-8);}          // right-align when it would overflow the right edge
+  x.querySelectorAll('.csel-opt.hl').forEach(o=>o.classList.remove('hl'));
+  _cselClearFixed(x.querySelector('.csel-menu'));});}
+function cselFlip(c){const menu=c.querySelector('.csel-menu');if(!menu)return;
+  // Fixed to the viewport so overflow:hidden on topbar / disc / settings can't clip it.
+  const r=c.getBoundingClientRect();
+  menu.style.position='fixed';menu.style.zIndex='var(--z-dropdown)';
+  menu.style.minWidth=Math.max(r.width,130)+'px';
+  menu.style.maxHeight=Math.min(280,Math.max(120,innerHeight-16))+'px';
+  // Show (opacity still animates) so we can measure real height.
+  const mh=Math.min(menu.scrollHeight||200,280),mw=Math.max(menu.offsetWidth||r.width,r.width);
+  let top=r.bottom+4,left=r.left;
+  if(top+mh>innerHeight-8&&r.top>mh+8){top=r.top-mh-4;c.classList.add('up');}else c.classList.remove('up');
+  if(left+mw>innerWidth-8)left=Math.max(8,r.right-mw);
+  if(left<8)left=8;
+  menu.style.top=top+'px';menu.style.left=left+'px';menu.style.right='auto';menu.style.bottom='auto';}
 function cselPick(opt){const id=opt.dataset.cselopt,c=document.getElementById(id);
-  c.dataset.value=opt.dataset.val;c.querySelector('.csel-lbl').textContent=opt.textContent;
+  c.dataset.value=opt.dataset.val;
+  // Prefer the short value as the closed-button label (options may carry longer text).
+  const lab=opt.dataset.val||opt.textContent;c.querySelector('.csel-lbl').textContent=lab;
   c.querySelectorAll('.csel-opt').forEach(x=>{x.classList.toggle('on',x===opt);x.setAttribute('aria-selected',x===opt);});
   cselClose();c.querySelector('.csel-btn').focus();if(CSEL[id])CSEL[id](opt.dataset.val);}
 document.addEventListener('click',e=>{
   const btn=e.target.closest('.csel-btn'),opt=e.target.closest('.csel-opt');
   if(btn){const c=btn.parentElement,wasOpen=c.classList.contains('open');cselClose();
-    if(!wasOpen){c.classList.add('open');btn.setAttribute('aria-expanded','true');cselFlip(c);
-      const on=c.querySelector('.csel-opt.on')||c.querySelector('.csel-opt');if(on)on.classList.add('hl');}
+    if(!wasOpen){c.classList.add('open');btn.setAttribute('aria-expanded','true');
+      // Flip after paint so max-height/scrollHeight are real (rAF beats a 0ms timeout).
+      requestAnimationFrame(()=>{cselFlip(c);
+        const on=c.querySelector('.csel-opt.on')||c.querySelector('.csel-opt');if(on)on.classList.add('hl');});}
     return;}
   if(opt){cselPick(opt);return;}
   cselClose();
 });
+// Reposition an open menu on scroll/resize (fixed coords go stale otherwise).
+window.addEventListener('scroll',()=>{const o=document.querySelector('.csel.open');if(o)cselFlip(o);},true);
+window.addEventListener('resize',()=>{const o=document.querySelector('.csel.open');if(o)cselFlip(o);});
 let _gAt=0;   // g-then-key view nav (g s/p/r/t/k/,) - never inside a field
 document.addEventListener('keydown',e=>{
   const tg=(e.target.tagName||'').toLowerCase();
@@ -700,19 +723,29 @@ document.addEventListener('keydown',e=>{
   else if(e.key==='Enter'&&i>=0){cselPick(opts[i]);e.preventDefault();}
 });
 
-/* themes: System (auto) / Light / Dark (ink + manuscript red) + the shared named palettes
-   (the same catalog the TUI uses, sent as S.themes). A named theme recolors the current
-   flat editorial layout — same structure, different hue — deriving the full token set from the
-   palette's 9 colors, with a per-theme dark background tinted from its structural RULE hue. */
+/* Appearance = Mode (Light / Dark / System) × Theme palette (TUI catalog).
+   Mode is independent of palette so every theme can be previewed in light AND dark.
+   Legacy single-key `wa-theme` (system|light|dark|theme:name) is migrated once. */
 const TVARS=['--bg','--surface','--sidebar','--fg','--accent','--blue','--blue-2','--coral','--ok','--err','--orange','--red',
-             '--accent-fill','--accent-fill-hover','--on-accent'];
-function _lum(h){h=h.replace('#','');if(h.length===3)h=h.split('').map(c=>c+c).join('');
+             '--accent-fill','--accent-fill-hover','--on-accent','--green','--info'];
+function _lum(h){if(!h||typeof h!=='string'||!h.startsWith('#'))return .5;
+  h=h.replace('#','');if(h.length===3)h=h.split('').map(c=>c+c).join('');
+  if(h.length!==6||/[^0-9a-f]/i.test(h))return .5;
   const v=[0,2,4].map(i=>parseInt(h.substr(i,2),16)/255).map(c=>c<=.03928?c/12.92:Math.pow((c+.055)/1.055,2.4));
   return .2126*v[0]+.7152*v[1]+.0722*v[2];}
 function _cr(a,b){const x=_lum(a),y=_lum(b);return (Math.max(x,y)+.05)/(Math.min(x,y)+.05);}
-function _mixHex(a,b,t){a=a.replace('#','');b=b.replace('#','');
+function _mixHex(a,b,t){a=(a||'#000').replace('#','');b=(b||'#fff').replace('#','');
+  if(a.length===3)a=a.split('').map(c=>c+c).join('');if(b.length===3)b=b.split('').map(c=>c+c).join('');
+  if(a.length!==6||b.length!==6)return '#'+(a||'000000');
   const c=i=>Math.round(parseInt(a.substr(i,2),16)*(1-t)+parseInt(b.substr(i,2),16)*t).toString(16).padStart(2,'0');
   return '#'+c(0)+c(2)+c(4);}
+function _fitContrast(fill,preferLightBg){
+  /* primary-button fill must stay ≥4.5:1 against its label (design.md). */
+  let f=fill||'#a3341f';
+  let txt=_cr(f,'#101010')>=_cr(f,'#faf8f4')?'#101010':'#faf8f4';
+  for(let i=0;i<8&&_cr(f,txt)<4.5;i++)f=_mixHex(f,txt==='#faf8f4'?'#000000':'#ffffff',.14);
+  return{fill:f,txt};
+}
 // A deliberate display-font stack per theme (system-available, nothing to download), so
 // EVERY theme changes its TYPOGRAPHY as well as its colour, each fitting the palette's mood.
 const _THEME_FONTS={
@@ -729,52 +762,128 @@ const _THEME_FONTS={
   astrovista:`"Iowan Old Style","Palatino Linotype",Palatino,serif`};       // cosmic serif
 const _DEFAULT_FONT=`"Fraunces","Iowan Old Style",Charter,Georgia,serif`;
 function _themeFont(name){return _THEME_FONTS[name]||_DEFAULT_FONT;}
-function applyWebTheme(id){
-  const h=document.documentElement,r=h.style;
-  TVARS.forEach(v=>r.removeProperty(v));r.removeProperty('--serif');   // reset colour + font to the CSS default
-  if(id==='light')h.setAttribute('data-theme','light');
-  else if(id==='dark')h.setAttribute('data-theme','dark');
-  else if(id&&id.startsWith('theme:')){
-    h.setAttribute('data-theme','dark');
-    const name=id.slice(6),p=(S.themes||{})[name];
-    r.setProperty('--serif',_themeFont(name));   // theme changes the display/reading font too
-    if(p){const set=(k,v)=>{if(v)r.setProperty(k,v);};
-      set('--fg',p.parch);
-      set('--accent',p.gold_hi||p.gold);set('--blue-2',p.gold_hi||p.gold);set('--blue',p.gold);
-      set('--coral',p.ink);set('--ok',p.on_clr);set('--err',p.err);set('--red',p.err);set('--orange',p.ink);
-      const rule=p.rule||'#333';
-      set('--bg',`color-mix(in srgb, ${rule} 15%, #07070a)`);
-      set('--surface',`color-mix(in srgb, ${rule} 24%, #101016)`);
-      set('--sidebar',`color-mix(in srgb, ${rule} 10%, #050507)`);
-      /* theming contract (design.md): the primary-button label must stay readable on ANY palette */
-      let fill=p.gold_hi||p.gold||'#a3341f';
-      let txt=_cr(fill,'#101010')>=_cr(fill,'#faf8f4')?'#101010':'#faf8f4';
-      for(let i=0;i<6&&_cr(fill,txt)<4.5;i++)fill=_mixHex(fill,txt==='#faf8f4'?'#000000':'#ffffff',.15);
-      set('--accent-fill',fill);set('--on-accent',txt);
-      set('--accent-fill-hover',_mixHex(fill,txt==='#faf8f4'?'#000000':'#ffffff',.14));
-    }
-  }else h.removeAttribute('data-theme');   // system (auto light/dark)
-  localStorage.setItem('wa-theme',id);
-}
-function onWebThemePick(id){
-  applyWebTheme(id);
-  // Keep the shared `theme` setting in sync when a NAMED palette is chosen, so the web
-  // dashboard and the TUI agree. System/Light/Dark stay browser-local overrides.
-  if(id&&id.startsWith('theme:')){
-    const name=id.slice(6);
-    api('/api/settings',{field:'theme',value:name}).then(r=>{if(r.settings)S.settings=r.settings;}).catch(()=>{});
+function _settingsTheme(){return ((S.settings||[]).find(f=>f.name==='theme')||{}).value||'editorial';}
+function _migrateAppearance(){
+  // One-shot: old single dropdown stored system|light|dark|theme:name under wa-theme.
+  if(localStorage.getItem('wa-mode')!=null||localStorage.getItem('wa-palette')!=null)return;
+  const old=localStorage.getItem('wa-theme');
+  if(!old)return;
+  if(old==='light'||old==='dark'||old==='system'){localStorage.setItem('wa-mode',old);}
+  else if(old.startsWith('theme:')){
+    localStorage.setItem('wa-palette',old.slice(6));
+    localStorage.setItem('wa-mode','system');   // free light/dark flip over the palette
   }
 }
-function buildThemeSelect(){
-  // Default the web appearance from the shared `theme` setting (so `theme: supabase`
-  // actually shows supabase) unless the browser has its own explicit override.
-  let cur=localStorage.getItem('wa-theme');
-  if(!cur){const t=((S.settings||[]).find(f=>f.name==='theme')||{}).value;cur=t?('theme:'+t):'system';}
-  const base=[{value:'system',label:'System'},{value:'light',label:'Light'},{value:'dark',label:'Dark'}];
-  const named=Object.keys(S.themes||{}).map(n=>({value:'theme:'+n,label:n}));
-  $('#themeSelWrap').innerHTML=sel('themeSel',[...base,...named],cur,{cb:onWebThemePick});
-  applyWebTheme(cur);
+function getMode(){
+  _migrateAppearance();
+  const m=localStorage.getItem('wa-mode');
+  return (m==='light'||m==='dark'||m==='system')?m:'system';
 }
+function getPalette(){
+  _migrateAppearance();
+  const p=localStorage.getItem('wa-palette');
+  if(p&&(S.themes||{})[p])return p;
+  const t=_settingsTheme();
+  return (S.themes||{})[t]?t:Object.keys(S.themes||{})[0]||'editorial';
+}
+function resolvedMode(mode){
+  if(mode==='light'||mode==='dark')return mode;
+  return matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';
+}
+function _applyNamedPalette(name,mode){
+  /* Derive full token set for light OR dark from the TUI palette (gold, parch, rule, …). */
+  const p=(S.themes||{})[name];if(!p)return;
+  const h=document.documentElement,r=h.style,set=(k,v)=>{if(v)r.setProperty(k,v);};
+  r.setProperty('--serif',_themeFont(name));
+  const rule=p.rule||'#333333',gold=p.gold||'#a3341f',goldHi=p.gold_hi||gold;
+  const ink=p.ink||gold,parch=p.parch||'#f3efe6',err=p.err||'#c23b2b',ok=p.on_clr||'#2f7d5a';
+  if(mode==='dark'){
+    set('--fg',parch);
+    set('--accent',goldHi);set('--blue-2',goldHi);set('--blue',gold);
+    set('--coral',ink);set('--ok',ok);set('--green',ok);set('--err',err);set('--red',err);set('--orange',ink);
+    set('--bg',`color-mix(in srgb, ${rule} 15%, #07070a)`);
+    set('--surface',`color-mix(in srgb, ${rule} 24%, #101016)`);
+    set('--sidebar',`color-mix(in srgb, ${rule} 10%, #050507)`);
+    const btn=_fitContrast(goldHi||gold);
+    set('--accent-fill',btn.fill);set('--on-accent',btn.txt);
+    set('--accent-fill-hover',_mixHex(btn.fill,btn.txt==='#faf8f4'?'#000000':'#ffffff',.14));
+    set('--info',ink);
+  }else{
+    // Light: warm paper tinted by the theme's structural RULE; ink text; accent dark enough to read.
+    const paper='#faf8f4',surface='#ffffff',side='#f2ede4';
+    set('--bg',`color-mix(in srgb, ${rule} 7%, ${paper})`);
+    set('--surface',surface);
+    set('--sidebar',`color-mix(in srgb, ${rule} 9%, ${side})`);
+    // Prefer a dark structural ink; fall back if rule is too light (rare).
+    let fg=rule;if(_cr(fg,paper)<7)fg='#17171a';
+    set('--fg',fg);
+    // Accent must read on light paper — darken pale golds (vercel white, fallout yellow, …).
+    let acc=gold;if(_cr(acc,paper)<4.5)acc=_mixHex(acc,'#000000',.35);
+    for(let i=0;i<6&&_cr(acc,paper)<4.5;i++)acc=_mixHex(acc,'#000000',.18);
+    let accHi=goldHi;if(_cr(accHi,paper)<3.5)accHi=acc;
+    set('--accent',acc);set('--blue-2',acc);set('--blue',_mixHex(acc,'#000000',.12));
+    set('--coral',ink);set('--ok',ok);set('--green',ok);set('--err',err);set('--red',err);set('--orange',ink);
+    const btn=_fitContrast(acc);
+    set('--accent-fill',btn.fill);set('--on-accent',btn.txt);
+    set('--accent-fill-hover',_mixHex(btn.fill,'#000000',.12));
+    set('--info',_mixHex(ink,'#000000',_lum(ink)>.45?.35:0)||ink);
+  }
+}
+function applyAppearance(){
+  const h=document.documentElement,r=h.style;
+  TVARS.forEach(v=>r.removeProperty(v));r.removeProperty('--serif');
+  const mode=getMode(),palette=getPalette(),resolved=resolvedMode(mode);
+  // Explicit light|dark pins data-theme (beats prefers-color-scheme). System leaves it
+  // unset only when using CSS defaults; with a named palette we pin the resolved mode.
+  if(mode==='system'&&!palette){h.removeAttribute('data-theme');}
+  else h.setAttribute('data-theme',resolved);
+  if(palette)_applyNamedPalette(palette,resolved);
+  // Browser chrome / mobile status bar
+  const meta=$('meta[name="theme-color"]');
+  if(meta){const bg=getComputedStyle(h).getPropertyValue('--bg').trim()||(resolved==='dark'?'#121211':'#faf8f4');
+    meta.setAttribute('content',bg.startsWith('#')?bg:(resolved==='dark'?'#121211':'#faf8f4'));}
+}
+function setMode(mode){
+  if(mode!=='light'&&mode!=='dark'&&mode!=='system')return;
+  localStorage.setItem('wa-mode',mode);
+  applyAppearance();
+  buildAppearanceControls();   // refresh Light/Dark/System "on" state
+}
+function setPalette(name){
+  if(!name||!(S.themes||{})[name])return;
+  localStorage.setItem('wa-palette',name);
+  applyAppearance();
+  // Shared setting so the TUI and web agree on the palette name.
+  api('/api/settings',{field:'theme',value:name}).then(r=>{if(r.settings)S.settings=r.settings;}).catch(()=>{});
+  // Keep the dropdown label in sync if we re-render later without a full rebuild.
+  const el=$('#themeSel');if(el){el.dataset.value=name;const lbl=el.querySelector('.csel-lbl');if(lbl)lbl.textContent=name;}
+}
+// Back-compat aliases (settings save + any leftover callers).
+function applyWebTheme(id){
+  if(id==='light'||id==='dark'||id==='system'){localStorage.setItem('wa-mode',id);applyAppearance();return;}
+  if(id&&id.startsWith('theme:')){localStorage.setItem('wa-palette',id.slice(6));applyAppearance();return;}
+  applyAppearance();
+}
+function buildThemeSelect(){buildAppearanceControls();}
+function buildAppearanceControls(){
+  _migrateAppearance();
+  const mode=getMode(),palette=getPalette();
+  const mw=$('#modeSelWrap'),tw=$('#themeSelWrap');
+  if(mw)mw.innerHTML=`<div class="seg modeSeg" role="group" aria-label="Appearance mode">
+    <button type="button" class="${mode==='light'?'on':''}" onclick="setMode('light')" aria-pressed="${mode==='light'}">Light</button>
+    <button type="button" class="${mode==='dark'?'on':''}" onclick="setMode('dark')" aria-pressed="${mode==='dark'}">Dark</button>
+    <button type="button" class="${mode==='system'?'on':''}" onclick="setMode('system')" aria-pressed="${mode==='system'}">System</button>
+  </div>`;
+  if(tw){
+    const names=Object.keys(S.themes||{});
+    // Every TUI palette, selectable independently of Light/Dark.
+    const opts=names.map(n=>({value:n,label:n}));
+    tw.innerHTML=sel('themeSel',opts,palette,{cb:setPalette});
+  }
+  applyAppearance();
+}
+// OS light/dark changes should re-apply when mode is System.
+try{matchMedia('(prefers-color-scheme: dark)').addEventListener('change',()=>{if(getMode()==='system')applyAppearance();});}catch(_){}
 
 let S={user:'default',options:{},settings:[],models:{},projects:[],active_job:null};
 let RUN={job:null,project:null,log:[],state:null,es:null,status:null};
@@ -856,18 +965,28 @@ function attachJob(jobId,project){
       if(view==='run')renderRunInner();updateBadge();};
     es.onerror=()=>{                     // take over the browser's fixed-interval retry with a backoff
       es.close();if(RUN.es===es)RUN.es=null;
-      if(RUN.status!=='running')return;
+      if(RUN.status!=='running'&&RUN.status!=='pausing')return;
       if(tries>=8){RUN.log.push('· connection lost — reload the page to resume');if(view==='run')renderRunInner();return;}
       const delay=Math.min(1000*2**tries,30000);tries++;
       RUN.log.push(`· reconnecting in ${Math.round(delay/1000)}s…`);if(view==='run')renderRunInner();
-      setTimeout(()=>{if(RUN.job===jobId&&RUN.status==='running')connect();},delay);};
+      setTimeout(()=>{if(RUN.job===jobId&&(RUN.status==='running'||RUN.status==='pausing'))connect();},delay);};
   };
   connect();
   updateBadge();
 }
 function updateBadge(){const b=$('#runbadge');
-  if(RUN.job&&RUN.status==='running'){b.style.display='flex';$('#runbadgeTxt').textContent=(RUN.project||'starting')+' · live';}else b.style.display='none';}
-async function pauseRun(){try{await api('/api/pause',{job:RUN.job});toast('pause requested — stops at the next unit boundary');}catch(e){toast(e.message,1)}}
+  if(RUN.job&&(RUN.status==='running'||RUN.status==='pausing')){
+    b.style.display='flex';
+    $('#runbadgeTxt').textContent=(RUN.project||'starting')+(RUN.status==='pausing'?' · pausing…':' · live');
+  }else b.style.display='none';}
+async function pauseRun(){
+  if(!RUN.job||RUN.status!=='running')return;
+  try{
+    await api('/api/pause',{job:RUN.job});
+    RUN.status='pausing';
+    toast('Pausing… finishes the current step, then stops (resumable)');
+    if(view==='run')renderRunInner();updateBadge();
+  }catch(e){toast(e.message,1)}}
 
 let _lastView=null;
 function render(){const vc=view!==_lastView;_lastView=view;
@@ -881,6 +1000,8 @@ let PLAN={topic:'',mode:null,approaches:[],sel:0,planning:false,intake:'',seo:''
 function renderStudio(){
   const g=n=>(S.settings.find(f=>f.name===n)||{}).value;
   const o=S.options||{};
+  // Prefer the in-session Studio choice (PLAN.mode); fall back to Settings default.
+  const modeCur=PLAN.mode||(g('mode')==='book'?'book':'article');
   const vsel=(n,list)=>`<div class="advfield">
     <span class="advlbl">${flabel(n)}</span>
     ${sel('sv-'+n,['random',...(list||[])],PLAN.overrides[n]||'',{none:'default',cb:v=>{PLAN.overrides[n]=v;}})}</div>`;
@@ -902,7 +1023,7 @@ function renderStudio(){
     </div>
     <div class="disc-panel${PLAN.adv?' open':''}" id="advPanel"><div class="disc-inner"><div class="advcard">
       <div class="advrow">
-        <div class="advfield"><span class="advlbl">${flabel('mode')}</span>${sel('mode',['article','book'],g('mode')==='book'?'book':'article')}</div>
+        <div class="advfield"><span class="advlbl">${flabel('mode')}</span>${sel('mode',['article','book'],modeCur,{cb:v=>{PLAN.mode=v;}})}</div>
         <div class="advfield"><span class="advlbl">Units <span class="muted">optional</span></span><input id="units" type="number" min="1" placeholder="auto"></div>
       </div>
       <div class="advfield"><span class="advlbl">Requirements <span class="muted">optional</span></span>
@@ -936,7 +1057,8 @@ function renderApproaches(){
 function selectApproach(i){PLAN.sel=i;   // toggle in place, never re-render (would wipe the form inputs)
   document.querySelectorAll('#approaches .approach').forEach((el,j)=>el.classList.toggle('sel',j===i));}
 async function doPlan(){
-  PLAN.topic=($('#topic')?.value||'').trim();PLAN.mode=selVal('mode')||'article';
+  PLAN.topic=($('#topic')?.value||'').trim();
+  PLAN.mode=selVal('mode')||PLAN.mode||'article';
   if(!PLAN.topic)return toast('give it a topic first',1);
   PLAN.planning=true;render();
   try{const d=await api('/api/plan',{topic:PLAN.topic,mode:PLAN.mode});PLAN.approaches=d.approaches;PLAN.sel=0;}catch(e){toast(e.message,1)}
@@ -944,6 +1066,12 @@ async function doPlan(){
 }
 async function doStart(){
   try{const a=PLAN.approaches[PLAN.sel];
+    // Re-read Format in case the user changed it after proposing (must re-plan if mode flips).
+    const modeNow=selVal('mode')||PLAN.mode||'article';
+    if(PLAN.mode&&modeNow!==PLAN.mode){
+      return toast('Format changed — click Propose angles again so the angles match',1);
+    }
+    PLAN.mode=modeNow;
     const ov={};['persona','emotion','register','field','citation_style'].forEach(n=>{if(PLAN.overrides[n])ov[n]=PLAN.overrides[n];});
     if((PLAN.seo||'').trim())ov.seo_keyword=PLAN.seo.trim();
     const d=await api('/api/start',{topic:PLAN.topic,mode:PLAN.mode,units:$('#units')?.value||'',intake:PLAN.intake||'',approach:a.raw,overrides:ov});
@@ -990,17 +1118,22 @@ function renderRunInner(){
   const key=RUN.job+'|'+RUN.status;
   if(RUN._shell!==key){
     RUN._shell=key;RUN._pipe='';RUN._logN=0;
-    const done=RUN.status==='done',err=RUN.status==='error';
+    const done=RUN.status==='done',err=RUN.status==='error',paused=RUN.status==='paused',pausing=RUN.status==='pausing';
     const db=(done&&RUN.project)?`<div class="banner success"><span class="bi">✓</span>
       <div style="flex:1">Finished — <b>${esc(RUN.project)}</b> is ready to read.</div>
-      <button class="primary" onclick="openPiece('${RUN.project}')">Read the piece →</button></div>`:'';
+      <button class="primary" onclick="openPiece('${RUN.project}')">Read the piece →</button></div>`:
+      (paused&&RUN.project)?`<div class="banner"><span class="bi">⏸</span>
+      <div style="flex:1">Paused — <b>${esc(RUN.project)}</b> is saved. Resume from Projects when ready.</div>
+      <button class="primary" onclick="resumeProjectFromRun()">Resume →</button></div>`:'';
+    const chipCls=RUN.status==='running'||pausing?'blue':done?'ok':err?'err':paused?'warn':'';
     w.innerHTML=db+`<div class="card">
       <div class="row" style="margin-bottom:14px">
-        <span class="chip ${RUN.status==='running'?'blue':done?'ok':err?'err':''}">${RUN.status}</span>
+        <span class="chip ${chipCls}">${esc(RUN.status)}</span>
         <span class="chip">${esc(RUN.project||'starting…')}</span>
         <span class="chip" id="rnUnit"></span><span id="rnVerdict"></span>
         <span class="spacer"></span>
         ${RUN.status==='running'?'<button onclick="pauseRun()">Pause</button>':''}
+        ${pausing?'<button disabled>Pausing…</button>':''}
         ${RUN.project?`<button class="secondary" onclick="go('project','${RUN.project}')">Open project</button>`:''}</div>
       <div class="pipe" id="rnPipe"></div>
       <div class="nowline" id="rnNow"><span class="gspin" aria-hidden="true">${'<i></i>'.repeat(9)}</span><div><div class="lbl2" id="rnNowLbl"></div><div class="sub2" id="rnNowSub"></div></div></div>
@@ -1010,11 +1143,15 @@ function renderRunInner(){
   const total=st.num_sections||st.num_chapters||0,done=st.committed||0,pct=total?done/total:(RUN.status==='done'?1:0);
   const unit=$('#rnUnit');if(unit)unit.textContent=`${done}/${total||'?'} committed`;
   const phase=st.phase||(RUN.status==='done'?'done':'sections');
-  if(RUN._pipe!==phase){RUN._pipe=phase;const pe=$('#rnPipe');if(pe)pe.innerHTML=pipeHTML(phase,st.num_chapters?'book':'article');}
+  const mode=st.mode||(st.num_chapters?'book':'article');
+  if(RUN._pipe!==phase){RUN._pipe=phase;const pe=$('#rnPipe');if(pe)pe.innerHTML=pipeHTML(phase,mode);}
   const bar=$('#rnBar');if(bar)bar.style.transform=`scaleX(${pct.toFixed(3)})`;
   const vd=runVerdict(RUN.log),ve=$('#rnVerdict');
   if(ve)ve.innerHTML=vd?`<span class="chip ${vd.v==='approve'?'ok':'warn'}" data-tip="critic confidence ${vd.conf} · ${vd.blk} blocking, ${vd.nits} nits">critic: ${esc(vd.v)}</span>`:'';
-  const act=RUN.status==='running'?runActivity(RUN.log):(RUN.status==='done'?{lbl:'Finished',sub:'',ok:1}:{lbl:RUN.status,sub:''});
+  const act=RUN.status==='running'?runActivity(RUN.log)
+    :(RUN.status==='pausing'?{lbl:'Pausing…',sub:'finishing the current step, then stopping',work:1}
+    :(RUN.status==='paused'?{lbl:'Paused',sub:'resumable from Projects',work:0}
+    :(RUN.status==='done'?{lbl:'Finished',sub:'',ok:1}:{lbl:RUN.status,sub:''})));
   const now=$('#rnNow');if(now){now.className='nowline'+(act.work?'':(act.ok?' ok':' idle'));
     $('#rnNowLbl').textContent=act.lbl;$('#rnNowSub').textContent=act.sub||'';}
   // Append only the new lines (textContent, not innerHTML) - O(delta) per event instead of
@@ -1060,7 +1197,8 @@ function readPiece(){switchTab('artifacts');   // show the written piece as read
   if((PJ.data?.artifacts||[]).includes('manuscript'))loadArtifact('manuscript');}
 function renderProjectInner(){
   const st=PJ.data.status||{},tabs=['overview','activity','evals','artifacts','rejected','export','cost'];
-  $('#view').innerHTML=head((st.mode||'piece')+' · '+(st.phase==='done'?'finished':'in progress'),PJ.data.title||PJ.id)+`
+  const mode=st.mode||(st.num_chapters?'book':st.num_sections?'article':'piece');
+  $('#view').innerHTML=head(mode+' · '+(st.phase==='done'?'finished':'in progress'),PJ.data.title||PJ.id)+`
   <div class="row" style="margin:-6px auto 16px"><!-- keep left/right auto: #view>* centers the 1200px column -->
     ${PJ.data.title?`<span class="chip" data-tip="the project's folder id">${esc(PJ.id)}</span>`:''}
     <span class="chip ${st.phase==='done'?'ok':'blue'}">${esc(st.phase||'?')}</span>
@@ -1084,6 +1222,9 @@ function switchTab(tb){PJ.tab=tb;   // only the body re-renders - the header/tab
   document.querySelectorAll('#pjTabs button').forEach(b=>b.classList.toggle('on',b.dataset.tab===tb));
   TABFNS[tb]();}
 async function resumeProject(){try{const d=await api('/api/resume',{project:PJ.id});attachJob(d.job,PJ.id);go('run');}catch(e){toast(e.message,1)}}
+async function resumeProjectFromRun(){   // banner on the Live run view after a pause
+  if(!RUN.project)return;
+  try{const d=await api('/api/resume',{project:RUN.project});attachJob(d.job,RUN.project);go('run');}catch(e){toast(e.message,1)}}
 const SPENDS={evaluate:['Run the eval?','The critic scores every committed section (one model call each) with your API key.'],
   seo:['Run the SEO audit?','One or two model calls to name keywords; the on-page checks are local.'],
   promote:['Build the promo pack?','A few model calls draft the X thread, LinkedIn post, teaser, and headlines.'],
@@ -1404,7 +1545,7 @@ const SET_TIPS={cost_mode:'budget pins the spend-heavy knobs, routes judges to t
   agentic_critique_panel:'a panel critiques each draft',
   default_user:'which brain/workspace to use (letters, digits, - . _)',
   export_dir:'where rendered exports are written (blank = the project folder)',
-  theme:'app color theme — appearance only, saved per browser'};
+  theme:'color palette (editorial, mimi, …) — pair with the Light/Dark control in the top bar'};
 function _setDropdowns(){const o=S.options||{};
   const rnd=a=>['random',...(a||[])];   // voice fields also accept "random" = pick one per piece
   return{mode:o.modes,register:rnd(o.registers),field:rnd(o.fields),persona:rnd(o.personas),
@@ -1505,7 +1646,7 @@ async function saveSetting(name){
     const av=f?String(f.value):sent;
     const gen=String(((r.settings||[]).find(x=>x.name==='image_source')||{}).value||'').split(',').includes('generate');
     const L=flabel(name);
-    if(name==='theme'&&av){applyWebTheme('theme:'+av);buildThemeSelect();toast('Theme set to '+av);}  // apply to the web live + sync the top-right
+    if(name==='theme'&&av){localStorage.setItem('wa-palette',av);buildAppearanceControls();toast('Theme set to '+av);}  // palette only — keep Light/Dark mode
     else if(name==='image_model'&&!av&&gen)toast('“Generate” needs an image model — until you set one, images fall back to the stock sources',1);
     else if(av==='')toast(L+' cleared');                          // empty is valid for most fields; say so honestly
     else if(av!==String(sent))toast(L+' adjusted to '+av);        // server clamped it (e.g. Minimum insight 99 → 5)

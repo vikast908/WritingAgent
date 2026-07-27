@@ -47,6 +47,7 @@ __all__ = [
     '_record_author',
     '_base_run_state',
     '_load',
+    '_pause_requested',
     '_apply_run_control',
     '_mark_escalated',
     '_log_run_complete',
@@ -555,11 +556,18 @@ def _load(uid: str, book_id: str):
 
 
 # ── Main driver ──────────────────────────────────────────────────────────────
+def _pause_requested(control) -> bool:
+    """True when a live control asked the run to pause (web Pause / TUI esc)."""
+    return control is not None and bool(getattr(control, "pause", False))
+
+
 def _apply_run_control(control, state, paths, log) -> bool:
-    """Honor live run controls at a unit boundary (the only safe point - a model call
-    can't be interrupted mid-token). Returns True if the run should pause now (the caller
-    returns the already-durable state). No-op when control is None, so every existing
-    caller and test is unaffected. `control` is duck-typed (shell._RunControls)."""
+    """Honor live run controls at a unit boundary (and between mid-unit steps).
+    A model call can't be interrupted mid-token, so pause takes effect after the
+    current write/critique/commit step finishes. Returns True if the run should
+    pause now (the caller returns the already-durable state). No-op when control
+    is None, so every existing caller and test is unaffected. `control` is
+    duck-typed (shell._RunControls / webui._Control)."""
     if control is None:
         return False
     if control.take_manual():

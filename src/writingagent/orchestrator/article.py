@@ -17,6 +17,7 @@ from .common import (
     _CITE,
     _REF_BLOCK,
     _apply_run_control,
+    _pause_requested,
     _base_run_state,
     _consolidate_section_refs,
     _crit_better,
@@ -189,7 +190,7 @@ def _run_article(cfg, paths: ArticlePaths, state, outline, *, force, log, ask=No
                         research_on=bool(state.get("use_researcher")), has_canon=(n > 1),
                         draft=lambda extra, _pf=pf, _n=n: _process_article_section(
                             cfg, paths, outline, state, _n, log,
-                            prefetched=_pf, ask=ask, extra_context=extra),
+                            prefetched=_pf, ask=ask, extra_context=extra, control=control),
                         research=lambda q, _sec=section: agentic.unit_research_article(
                             cfg, outline, _sec, q, log),
                         read_canon=lambda q, _n=n: _assemble_article_context(paths, _n),
@@ -197,7 +198,9 @@ def _run_article(cfg, paths: ArticlePaths, state, outline, *, force, log, ask=No
                     outcome = agentic.run_unit(cfg, state, ops=ops, log=log)
                 else:
                     outcome = _process_article_section(cfg, paths, outline, state, n, log,
-                                                       prefetched=pf, ask=ask)
+                                                       prefetched=pf, ask=ask, control=control)
+                if outcome == "pause":
+                    return state
                 if outcome == "escalate":
                     _mark_escalated(state, paths, "section",
                                     f"[!] Section {n} escalated. Resolve with `review` then `run`.", log)
@@ -268,7 +271,8 @@ def _article_run_ops(cfg, paths: ArticlePaths, outline, prefetch, pool, log, ask
             paths=paths, unit_label=f"sec{n:02d}",
             research_on=bool(state.get("use_researcher")), has_canon=(n > 1),
             draft=lambda extra, _pf=pf, _n=n: _process_article_section(
-                cfg, paths, outline, state, _n, log, prefetched=_pf, ask=ask, extra_context=extra),
+                cfg, paths, outline, state, _n, log, prefetched=_pf, ask=ask,
+                extra_context=extra, control=control),
             research=lambda q, _sec=section: agentic.unit_research_article(cfg, outline, _sec, q, log),
             read_canon=lambda q, _n=n: _assemble_article_context(paths, _n),
         )
@@ -276,6 +280,8 @@ def _article_run_ops(cfg, paths: ArticlePaths, outline, prefetch, pool, log, ask
         if outcome == "escalate":
             _mark_escalated(state, paths, "section",
                             f"[!] Section {n} escalated. Resolve with `review` then `run`.", log)
+            return "pause"
+        if outcome == "pause":
             return "pause"
         state["committed"] += 1
         state["current_section"] = n + 1
@@ -453,7 +459,8 @@ def _section_fetch(cfg, paths: ArticlePaths, outline, state, n, log) -> dict:
 
 
 def _process_article_section(cfg, paths: ArticlePaths, outline, state, n, log,
-                             prefetched=None, ask=None, extra_context=None) -> str:
+                             prefetched=None, ask=None, extra_context=None,
+                             control=None) -> str:
     llm.set_unit(f"sec{n:02d}")
     section = outline.sections[n - 1]
 
@@ -482,11 +489,18 @@ def _process_article_section(cfg, paths: ArticlePaths, outline, state, n, log,
     prefix = (extra_context.rstrip() + "\n\n") if extra_context else ""
     full_context = (prefix + context_prefix + article_context).strip() or None
 
-    skill_pairs = out.get("skills") or []
+    from .. import skills as skills_mod
+    skill_pairs = skills_mod.pin_required_skills(
+        paths.uid, out.get("skills") or [], limit=4)
     skill_names = [name for name, _ in skill_pairs]
     skill_bodies = [body for _, body in skill_pairs]
     watch = brain.read_text(brain.watch_list(paths.uid))
     requirements = (state.get("intake") or "").strip() or None  # author's upfront answers
+    prefs = (brain.user_preferences_text(paths.uid) or "").strip()
+    if prefs:
+        pref_block = ("STANDING PREFERENCES (honor always — no-ai-slop + user taste):\n"
+                      + prefs)
+        requirements = (requirements.rstrip() + "\n\n" + pref_block) if requirements else pref_block
 
     # Per-section word target: the outline's per-section value, falling back to an
     # even share of the article-wide target.
@@ -569,6 +583,12 @@ def _process_article_section(cfg, paths: ArticlePaths, outline, state, n, log,
     judge_note = ""
     log(f"\n== Section {n}: {section.heading} ==")
     for attempt in range(max_rev + 1):
+        # Live pause (web Pause / TUI esc): honor between attempts and after a write.
+        if _pause_requested(control):
+            if draft:
+                brain.write_text(paths.section_draft(n), draft)
+            log("[i] paused on request - resumable. Run again to continue.")
+            return "pause"
         if attempt == 0 and n_div > 1 and not base_draft:
             duel = None
             if state.get("skill_duels") and skill_pairs and not skeletons:
@@ -588,6 +608,10 @@ def _process_article_section(cfg, paths: ArticlePaths, outline, state, n, log,
             draft = _write(fix_notes, base_draft)
             _save_version(paths, _unit_tag, draft,
                           label="draft" if attempt == 0 else f"revision {attempt}")
+            if _pause_requested(control):
+                brain.write_text(paths.section_draft(n), draft)
+                log("[i] paused on request - resumable. Run again to continue.")
+                return "pause"
             log("   critiquing...")
             crit = _critique(draft)
         glimpse = _draft_glimpse(draft)
@@ -681,6 +705,11 @@ def _process_article_section(cfg, paths: ArticlePaths, outline, state, n, log,
                 "reason": "evidence gap", "result": f"+{len(brief)} chars"})
         base_draft = draft
 
+    if _pause_requested(control):
+        if draft:
+            brain.write_text(paths.section_draft(n), draft)
+        log("[i] paused on request - resumable. Run again to continue.")
+        return "pause"
     assert crit is not None and best is not None
     if approved_attempt >= 0 or state.get("autonomous"):
         draft, crit, first_pass = _finalize_unit(
@@ -707,6 +736,7 @@ def _process_article_section(cfg, paths: ArticlePaths, outline, state, n, log,
 
 def _commit_section(cfg, paths: ArticlePaths, section, n, draft, skill_names, sources,
                     first_pass, log, *, humanize: bool = False, register: str | None = None) -> None:
+    from .. import skills as skills_mod
     # 1. Renumber in-text [N] citations from this section's local source numbering to
     #    the article-wide registry numbering, so they match the final References list.
     registry = brain.read_json(paths.sources_json) or []
@@ -714,17 +744,18 @@ def _commit_section(cfg, paths: ArticlePaths, section, n, draft, skill_names, so
     draft = _renumber_citations(draft, mapping)
     brain.write_json(paths.sources_json, registry)
 
-    # 2. Humanize and summarize concurrently (both derive from the same approved text;
-    #    the humanizer preserves content). A real summary, not draft[:800] - the next
-    #    sections' continuity context must reflect what this section said, not how it
-    #    opened.
-    tasks = {"summary": lambda: nodes.summarize_section(cfg, section, draft)}
-    if humanize:
-        log("   humanizing...")
-        tasks["humanized"] = lambda: humanizer.humanize(cfg, draft, register)
+    # 2. no-ai-slop de-slop + summary concurrently. De-slop is ALWAYS on at commit
+    #    (petergyang/no-ai-slop) — independent of the humanize setting.
+    tasks = {
+        "summary": lambda: nodes.summarize_section(cfg, section, draft),
+        "deslop": lambda: humanizer.humanize(cfg, draft, register),
+    }
+    log("   [no-ai-slop] de-slop pass before commit...")
     out = concurrency.gather(tasks, strict=True)
 
-    final = out.get("humanized") or draft
+    final = out.get("deslop") or draft
+    if skills_mod.REQUIRED_SKILL not in (skill_names or []):
+        skill_names = [skills_mod.REQUIRED_SKILL, *(skill_names or [])]
     # Crash-safety ordering (A-016): write the continuity summary BEFORE the section .md
     # (the resume guard's "committed" marker), so a crash can't leave a committed section
     # whose summary - the context the next sections read - never landed.

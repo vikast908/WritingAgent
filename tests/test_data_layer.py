@@ -129,8 +129,13 @@ def test_seed_builtin_installs_skills(tmp_brain):
     n = skmod.seed_builtin("u")
     assert n >= 4
     names = {p.stem for p in brain.skills_dir("u").glob("*.md")}
-    assert {"humanize-prose", "diagrams-as-code", "web-image-attribution"} <= names
-    assert skmod.seed_builtin("u") == 0   # idempotent
+    assert {"humanize-prose", "diagrams-as-code", "web-image-attribution", "no-ai-slop"} <= names
+    assert skmod.seed_builtin("u") == 0   # idempotent (content unchanged)
+    # Defaults from petergyang/no-ai-slop land in preferences + watch list.
+    prefs = brain.user_preferences_text("u")
+    assert "delve" in prefs.lower() or "binary contrast" in prefs.lower()
+    assert (brain.watch_list("u").exists() and
+            "no-ai-slop" in (brain.read_text(brain.watch_list("u")) or "").lower())
 
 
 def test_skill_retires_on_underperformance(tmp_brain):

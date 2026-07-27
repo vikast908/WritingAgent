@@ -83,13 +83,17 @@ def test_assemble_context_wires_fact_cap(tmp_brain, monkeypatch):
 
 
 def test_relevant_skills_empty_library(tmp_brain):
-    """No skills dir / no tagged skills -> []."""
-    assert retrieval.relevant_skills("nouser", _plan()) == []
+    """Fresh user still gets no-ai-slop pinned first (seed installs the bundle)."""
+    from writingagent import skills as skmod
+    rel = retrieval.relevant_skills("nouser", _plan())
+    assert rel and rel[0][0] == skmod.REQUIRED_SKILL
     brain.ensure_user("u")
-    assert retrieval.relevant_skills("u", _plan()) == []
+    rel2 = retrieval.relevant_skills("u", _plan())
+    assert rel2 and rel2[0][0] == skmod.REQUIRED_SKILL
 
 
 def test_relevant_skills_skips_retired_and_untagged(tmp_brain):
+    from writingagent import skills as skmod
     brain.ensure_user("u")
     _skill("u", "alive", ["thriller"])
     _skill("u", "dead", ["thriller"])
@@ -98,23 +102,31 @@ def test_relevant_skills_skips_retired_and_untagged(tmp_brain):
     dead.write_text(dead.read_text(encoding="utf-8").replace(
         "status: candidate", "status: retired"), encoding="utf-8")
     names = [n for n, _ in retrieval.relevant_skills("u", _plan())]
-    assert names == ["alive"]
+    # Required skill is always first; retired/untagged stay out.
+    assert names[0] == skmod.REQUIRED_SKILL
+    assert "alive" in names
+    assert "dead" not in names and "untagged" not in names
 
 
 def test_relevant_skills_lexical_ranking_and_limit(tmp_brain):
-    """Higher tag overlap ranks first; zero-overlap skills are dropped; limit honored."""
+    """Higher tag overlap ranks first; zero-overlap skills are dropped; required skill pinned."""
+    from writingagent import skills as skmod
     brain.ensure_user("u")
     _skill("u", "best", ["thriller", "memory", "fog"])
     _skill("u", "ok", ["thriller"])
     _skill("u", "off-genre", ["cookbook"])
     rel = retrieval.relevant_skills("u", _plan(), limit=1)
-    assert [n for n, _ in rel] == ["best"]
+    # limit=1 still reserves the slot for the required skill.
+    assert [n for n, _ in rel] == [skmod.REQUIRED_SKILL]
     names = {n for n, _ in retrieval.relevant_skills("u", _plan(), limit=5)}
-    assert names == {"best", "ok"}   # no-overlap skill never surfaces
+    assert skmod.REQUIRED_SKILL in names
+    assert "best" in names and "ok" in names
+    assert "off-genre" not in names   # no-overlap skill never surfaces
 
 
 def test_relevant_skills_semantic_falls_back_on_embed_error(tmp_brain, monkeypatch):
     """An embedding failure degrades to lexical scoring instead of raising."""
+    from writingagent import skills as skmod
     brain.ensure_user("u")
     _skill("u", "lex", ["thriller"])
     monkeypatch.setattr(retrieval, "_try_embeddings_available", lambda: True)
@@ -123,11 +135,13 @@ def test_relevant_skills_semantic_falls_back_on_embed_error(tmp_brain, monkeypat
         raise RuntimeError("no model")
     monkeypatch.setattr(embeddings, "embed_texts", boom)
     rel = retrieval.relevant_skills("u", _plan(), use_embeddings=True)
-    assert [n for n, _ in rel] == ["lex"]
+    assert [n for n, _ in rel][0] == skmod.REQUIRED_SKILL
+    assert "lex" in [n for n, _ in rel]
 
 
 def test_relevant_skills_semantic_ranking(tmp_brain, monkeypatch):
     """With embeddings available, cosine similarity drives selection (no lexical overlap)."""
+    from writingagent import skills as skmod
     brain.ensure_user("u")
     _skill("u", "close", ["suspense pacing"])
     _skill("u", "far", ["watercolor technique"])
@@ -139,7 +153,10 @@ def test_relevant_skills_semantic_ranking(tmp_brain, monkeypatch):
                 for i, t in enumerate(texts)]
     monkeypatch.setattr(embeddings, "embed_texts", fake_embed)
     rel = retrieval.relevant_skills("u", _plan(), use_embeddings=True)
-    assert [n for n, _ in rel] == ["close"]   # zero-cosine skill dropped
+    names = [n for n, _ in rel]
+    assert names[0] == skmod.REQUIRED_SKILL   # always pinned first
+    assert "close" in names                   # zero-cosine "far" stays out of the top picks
+    assert "far" not in names
 
 
 def test_parse_frontmatter_invalid_yaml_returns_empty():
