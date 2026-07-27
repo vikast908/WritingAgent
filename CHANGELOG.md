@@ -6,6 +6,30 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+- **Web: Light / Dark / System × theme palette.** Mode and theme are separate. System follows the
+  OS and uses the editorial CSS tokens (unchanged paper/night look). Light and Dark keep the
+  chosen palette. Named themes get a light brand tint on the editorial surface ladder; body text
+  stays fixed ink/parch for contrast.
+- **Required `no-ai-slop` on every unit.** Seed skill from [petergyang/no-ai-slop](https://github.com/petergyang/no-ai-slop)
+  is pinned first in skill retrieval, seeded into preferences/watch-list defaults, and run as a
+  de-slop pass before every article and book commit (even if Humanize is off).
+- **Projects list Delete.** Delete drafts, running, and finished projects from the archive table
+  or the project page. Yes/No confirm. Live runs for that project stop first.
+
+### Changed
+- **Web dropdowns use fixed positioning** so theme/mode menus are not clipped by the top bar or
+  overflow parents.
+- **Pause stops after the current write**, not only at the next chapter/section boundary.
+  Live run shows Pausing… then Paused with resume.
+- **Books store `mode: book`** in `run_state.json`; status fills it for older projects.
+- **Studio Format (book/article)** keeps the in-session choice across re-renders.
+- **TUI + web UX copy** tightened (no-ai-slop pass on labels, empty states, help rows, tips).
+
+### Fixed
+- Web delete no longer requires typing the project id (that left Delete disabled and felt broken).
+- Editorial/System appearance no longer recolored by the named-theme path (bg wash bug).
+
 ## [0.4.1] - 2026-07-19
 
 ### Changed

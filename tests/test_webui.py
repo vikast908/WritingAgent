@@ -230,6 +230,26 @@ def test_delete_requires_confirmation(server):
     assert not ArticlePaths(pid, "default").run_state.exists()
 
 
+def test_delete_in_progress_project(server):
+    """Delete works for a non-done (in-progress) project, not only finished ones."""
+    from writingagent import orchestrator
+    from writingagent.config import load_config, load_settings
+    from writingagent import schemas as S
+    cfg, settings = load_config(), load_settings()
+    angle = S.ArticleAngle(title="WIP", angle="a", audience="a", hook="h")
+    pid = orchestrator.start_article(cfg, settings, "default", "topic", angle,
+                                     "wip-delete-me", 2, 1, autonomous=True)
+    # Leave it mid-flight (sections phase, nothing committed).
+    st = brain.read_json(ArticlePaths(pid, "default").run_state) or {}
+    assert st.get("phase") != "done"
+    _post(server, "/api/delete", {"project": pid, "confirm": pid})
+    assert not ArticlePaths(pid, "default").root.exists()
+    # Unknown id after delete
+    with pytest.raises(urllib.error.HTTPError) as ei:
+        _post(server, "/api/delete", {"project": pid, "confirm": pid})
+    assert ei.value.code in (400, 404)
+
+
 def test_review_records_instruction(server):
     pid = _finished_project()
     _post(server, "/api/review", {"project": pid, "unit": 1, "instruction": "tighter"})

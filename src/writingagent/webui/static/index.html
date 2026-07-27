@@ -40,6 +40,14 @@
   --shadow-card:0 1px 2px color-mix(in srgb,#000 40%,transparent),
     0 0 0 1px color-mix(in srgb,var(--fg) 9%,transparent);
 }}
+/* Explicit light pin (when OS is dark but user chose Light / Light+editorial). */
+:root[data-theme="light"]{
+  --blue:#872a19; --blue-2:#a3341f; --coral:#b0812f;
+  --bg:#faf8f4; --surface:#ffffff; --sidebar:#f2ede4;
+  --fg:#17171a; --red:#c23b2b; --green:#2f7d5a; --orange:#a85f1e;
+  --shadow-card:0 1px 2px color-mix(in srgb,#000 5%,transparent),
+    0 0 0 1px color-mix(in srgb,var(--fg) 6%,transparent);
+}
 :root[data-theme="dark"]{
   --bg:#121211; --surface:#1c1b19; --sidebar:#0e0e0d; --fg:#f3efe6;
   --blue:#b8462f; --blue-2:#d8664c; --coral:#cda24e;
@@ -442,6 +450,8 @@ svg.spark{display:block}.axt{font-family:var(--mono);font-size:9.5px;fill:var(--
 .modal h3{font-size:16px;margin-bottom:8px}
 .modal .m-body{color:var(--fg-2);font-size:13.5px;margin-bottom:14px}
 .modal .m-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:6px}
+.modal .m-actions button.danger.primary{background:var(--red);color:#faf8f4}
+.modal .m-actions button.danger.primary:hover{background:color-mix(in srgb,var(--red) 85%,#000)}
 .modal .x{position:absolute}
 /* copy affordance on artifact / promo views */
 .copybar{display:flex;justify-content:flex-end;margin-bottom:8px}
@@ -480,6 +490,8 @@ svg.spark{display:block}.axt{font-family:var(--mono);font-size:9.5px;fill:var(--
 }
 @media(prefers-color-scheme:dark){:root:not([data-theme]){--info:#5a97a2;--accent-fill:var(--blue);--accent-fill-hover:#993a26}}
 :root[data-theme="dark"]{--info:#5a97a2;--accent-fill:var(--blue);--accent-fill-hover:#993a26}
+:root[data-theme="light"]{--info:#3f6f78;--accent-fill:var(--blue-2);--accent-fill-hover:var(--blue);
+  --on-accent:#faf8f4}
 /* banners — persistent in-flow notifications (10% tint + 3px accent bar + icon) */
 .banner{display:flex;gap:10px;align-items:flex-start;padding:10px 13px;margin:0 0 14px;
   background:color-mix(in srgb,var(--bnc,var(--info)) 12%,transparent);
@@ -520,8 +532,8 @@ input.err,textarea.err,.csel.err .csel-btn{border-color:var(--red)!important}
   <div id="topbar">
     <span id="crumb"></span><span class="spacer"></span>
     <div id="runbadge" role="button" tabindex="0" aria-label="a run is live — open Live run" onclick="go('run')"><span class="dot"></span><span id="runbadgeTxt">running</span></div>
-    <span id="modeSelWrap" class="tipdown" data-tip="Light / Dark / follow the OS"></span>
-    <span id="themeSelWrap" class="tipdown" data-tip="Color theme — works in light and dark"></span>
+    <span id="modeSelWrap" class="tipdown" data-tip="Light, Dark, or match the OS"></span>
+    <span id="themeSelWrap" class="tipdown" data-tip="Color theme (works in light and dark)"></span>
   </div>
   <div id="view"></div>
 </main>
@@ -545,33 +557,41 @@ function toast(msg,err){const t=document.createElement('div');t.className='toast
 /* banner — persistent in-flow notification (design.md Notifications). kind: info|success|warning|error */
 const banner=(kind,html)=>`<div class="banner ${kind}"><span class="bi">${({info:'ⓘ',success:'✓',warning:'▲',error:'✕'}[kind])||'ⓘ'}</span><div>${html}</div></div>`;
 const loadingHTML=()=>'<span class="loading"><span class="caret">▍</span></span>';
-async function copyText(t){try{await navigator.clipboard.writeText(t);toast('copied to clipboard');}
-  catch(_){toast('copy failed — select the text manually',1);}}
-/* styled confirm dialog (replaces the native prompt/confirm, which breaks the theme).
-   requireText: when set, the user must type it exactly (type-to-confirm for destructive acts). */
-function confirmModal({title,body='',confirmLabel='Confirm',danger=false,requireText=null}){
+async function copyText(t){try{await navigator.clipboard.writeText(t);toast('copied');}
+  catch(_){toast('copy failed; select the text manually',1);}}
+/* styled confirm dialog (replaces native confirm, which breaks the theme).
+   cancelLabel defaults to "No" for danger, "Cancel" otherwise. Yes/No for deletes. */
+function confirmModal({title,body='',confirmLabel='Confirm',cancelLabel=null,danger=false,requireText=null}){
   return new Promise(resolve=>{
+    const noLbl=cancelLabel!=null?cancelLabel:(danger?'No':'Cancel');
     const scrim=document.createElement('div');scrim.className='scrim';
-    scrim.innerHTML=`<div class="modal" role="dialog" aria-modal="true" aria-label="${esc(title)}">
-      <h3>${esc(title)}</h3><div class="m-body">${body}</div>
+    scrim.innerHTML=`<div class="modal" role="dialog" aria-modal="true" aria-labelledby="m-title">
+      <h3 id="m-title">${esc(title)}</h3><div class="m-body">${body}</div>
       ${requireText!=null?'<input id="m-inp" autocomplete="off" placeholder="type to confirm">':''}
-      <div class="m-actions"><button class="text" data-act="cancel">Cancel</button>
-        <button class="${danger?'danger':'primary'}" data-act="ok" ${requireText!=null?'disabled':''}>${esc(confirmLabel)}</button></div></div>`;
+      <div class="m-actions">
+        <button type="button" class="secondary" data-act="cancel">${esc(noLbl)}</button>
+        <button type="button" class="${danger?'danger primary':'primary'}" data-act="ok" ${requireText!=null?'disabled':''}>${esc(confirmLabel)}</button>
+      </div></div>`;
     document.body.appendChild(scrim);
     const ok=scrim.querySelector('[data-act=ok]'),inp=scrim.querySelector('#m-inp');
     const prevFocus=document.activeElement;
     const close=v=>{scrim.remove();document.removeEventListener('keydown',onkey);if(prevFocus&&prevFocus.focus)prevFocus.focus();resolve(v);};
     const foc=()=>[...scrim.querySelectorAll('button,input,[tabindex]:not([tabindex="-1"])')].filter(e=>!e.disabled&&e.offsetParent!==null);
     const onkey=e=>{
-      if(e.key==='Escape')return close(false);
-      if(e.key==='Enter'&&!ok.disabled)return close(true);
+      if(e.key==='Escape'){e.preventDefault();return close(false);}
+      if(e.key==='Enter'&&document.activeElement!==inp&&!ok.disabled){e.preventDefault();return close(true);}
       if(e.key==='Tab'){const f=foc();if(!f.length)return;const a=f[0],z=f[f.length-1];
         if(e.shiftKey&&document.activeElement===a){e.preventDefault();z.focus();}
         else if(!e.shiftKey&&document.activeElement===z){e.preventDefault();a.focus();}}
     };
-    if(inp){inp.focus();inp.addEventListener('input',()=>{ok.disabled=inp.value!==requireText;});}else ok.focus();
-    scrim.addEventListener('click',e=>{if(e.target===scrim)return close(false);
-      const a=e.target.closest('[data-act]');if(a)close(a.dataset.act==='ok');});
+    if(inp){inp.focus();inp.addEventListener('input',()=>{ok.disabled=inp.value!==requireText;});}
+    else ok.focus();
+    scrim.addEventListener('click',e=>{
+      if(e.target===scrim)return close(false);
+      const a=e.target.closest('[data-act]');
+      if(!a||a.disabled)return;
+      close(a.dataset.act==='ok');
+    });
     document.addEventListener('keydown',onkey);
   });
 }
@@ -781,6 +801,8 @@ function getMode(){
 }
 function getPalette(){
   _migrateAppearance();
+  // System mode always uses the default editorial palette (the "system" theme).
+  if(getMode()==='system')return'editorial';
   const p=localStorage.getItem('wa-palette');
   if(p&&(S.themes||{})[p])return p;
   const t=_settingsTheme();
@@ -790,73 +812,137 @@ function resolvedMode(mode){
   if(mode==='light'||mode==='dark')return mode;
   return matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';
 }
+function _hex(v,fb){
+  /* Accept #rgb/#rrggbb only (TUI DIM is often a Rich name like grey54 — skip those). */
+  if(typeof v==='string'&&/^#([0-9a-f]{3}|[0-9a-f]{6})$/i.test(v.trim())){
+    let h=v.trim();if(h.length===4)h='#'+h.slice(1).split('').map(c=>c+c).join('');
+    return h;}
+  return fb;
+}
+/* ── Accessible brand accent on a known surface (impeccable: body ≥4.5:1) ───── */
+function _ensureContrast(c,against,min){
+  min=min||4.5;let out=_hex(c,'#a3341f');
+  // If too light on dark (or too dark on light), nudge toward black/white while keeping hue.
+  const darkSurface=_lum(against)<.5;
+  for(let i=0;i<10&&_cr(out,against)<min;i++){
+    out=_mixHex(out,darkSurface?'#ffffff':'#000000',.14);
+  }
+  return out;
+}
+function _statusOnSurface(c,against,fallback){
+  /* ok/err/info must stay readable; fall back if the theme colour is neon-on-neon. */
+  const h=_hex(c,null);if(!h)return fallback;
+  return _cr(h,against)>=3?h:_ensureContrast(h,against,3);
+}
 function _applyNamedPalette(name,mode){
-  /* Derive full token set for light OR dark from the TUI palette (gold, parch, rule, …). */
+  /* Non-editorial themes only. Editorial uses pure CSS tokens (design.md) and is never
+     recolored here — System / Light+editorial / Dark+editorial stay the original look.
+
+     Strategy (impeccable product register + contrast rules):
+     - Keep the editorial SURFACE LADDER (paper/ink or night/parchment).
+     - Tint bg/sidebar lightly with the brand STOP so themes differ without muddying text.
+     - Force body text to the proven editorial ink/parch (always ≥4.5:1).
+     - Accents from GOLD/GOLD_HI/INK, contrast-fitted to the surface. */
   const p=(S.themes||{})[name];if(!p)return;
-  const h=document.documentElement,r=h.style,set=(k,v)=>{if(v)r.setProperty(k,v);};
+  const r=document.documentElement.style,set=(k,v)=>{if(v)r.setProperty(k,v);};
   r.setProperty('--serif',_themeFont(name));
-  const rule=p.rule||'#333333',gold=p.gold||'#a3341f',goldHi=p.gold_hi||gold;
-  const ink=p.ink||gold,parch=p.parch||'#f3efe6',err=p.err||'#c23b2b',ok=p.on_clr||'#2f7d5a';
+  const rule=_hex(p.rule,'#333333'),gold=_hex(p.gold,'#a3341f'),goldHi=_hex(p.gold_hi,gold);
+  const ink=_hex(p.ink,gold),err=_hex(p.err,'#c23b2b'),ok=_hex(p.on_clr,'#2f7d5a');
+  const stops=Array.isArray(p.stops)?p.stops.map(s=>_hex(s,null)).filter(Boolean):[];
+  const deep=stops[0]||rule,mid=stops[1]||gold;
+
   if(mode==='dark'){
-    set('--fg',parch);
-    set('--accent',goldHi);set('--blue-2',goldHi);set('--blue',gold);
-    set('--coral',ink);set('--ok',ok);set('--green',ok);set('--err',err);set('--red',err);set('--orange',ink);
-    set('--bg',`color-mix(in srgb, ${rule} 15%, #07070a)`);
-    set('--surface',`color-mix(in srgb, ${rule} 24%, #101016)`);
-    set('--sidebar',`color-mix(in srgb, ${rule} 10%, #050507)`);
-    const btn=_fitContrast(goldHi||gold);
-    set('--accent-fill',btn.fill);set('--on-accent',btn.txt);
-    set('--accent-fill-hover',_mixHex(btn.fill,btn.txt==='#faf8f4'?'#000000':'#ffffff',.14));
-    set('--info',ink);
-  }else{
-    // Light: warm paper tinted by the theme's structural RULE; ink text; accent dark enough to read.
-    const paper='#faf8f4',surface='#ffffff',side='#f2ede4';
-    set('--bg',`color-mix(in srgb, ${rule} 7%, ${paper})`);
-    set('--surface',surface);
-    set('--sidebar',`color-mix(in srgb, ${rule} 9%, ${side})`);
-    // Prefer a dark structural ink; fall back if rule is too light (rare).
-    let fg=rule;if(_cr(fg,paper)<7)fg='#17171a';
-    set('--fg',fg);
-    // Accent must read on light paper — darken pale golds (vercel white, fallout yellow, …).
-    let acc=gold;if(_cr(acc,paper)<4.5)acc=_mixHex(acc,'#000000',.35);
-    for(let i=0;i<6&&_cr(acc,paper)<4.5;i++)acc=_mixHex(acc,'#000000',.18);
-    let accHi=goldHi;if(_cr(accHi,paper)<3.5)accHi=acc;
-    set('--accent',acc);set('--blue-2',acc);set('--blue',_mixHex(acc,'#000000',.12));
-    set('--coral',ink);set('--ok',ok);set('--green',ok);set('--err',err);set('--red',err);set('--orange',ink);
+    // Editorial night base — same numbers as :root[data-theme=dark]. Subtle brand wash only.
+    const baseBg='#121211',baseSurface='#1c1b19',baseSide='#0e0e0d',baseFg='#f3efe6';
+    set('--bg',`color-mix(in srgb, ${deep} 16%, ${baseBg})`);
+    set('--surface',`color-mix(in srgb, ${rule} 12%, ${baseSurface})`);
+    set('--sidebar',`color-mix(in srgb, ${deep} 20%, ${baseSide})`);
+    set('--fg',baseFg);
+    set('--shadow-card','0 1px 2px color-mix(in srgb,#000 40%,transparent),0 0 0 1px color-mix(in srgb,var(--fg) 9%,transparent)');
+    // Accent: prefer mid brand colour; cream/white gold_hi is unusable on dark.
+    let acc=gold;if(_lum(acc)>.62)acc=mid;if(_lum(acc)>.62)acc=ink;if(_lum(acc)>.7)acc=deep;
+    acc=_ensureContrast(acc,baseSurface,4.5);
+    set('--accent',acc);set('--blue-2',acc);set('--blue',_mixHex(acc,'#ffffff',.18));
+    set('--coral',_ensureContrast(ink,baseSurface,3));
+    set('--ok',_statusOnSurface(ok,baseSurface,'#5aa07f'));
+    set('--green',_statusOnSurface(ok,baseSurface,'#5aa07f'));
+    set('--err',_statusOnSurface(err,baseSurface,'#e0604e'));
+    set('--red',_statusOnSurface(err,baseSurface,'#e0604e'));
+    set('--orange',_statusOnSurface(ink,baseSurface,'#d08a3a'));
     const btn=_fitContrast(acc);
     set('--accent-fill',btn.fill);set('--on-accent',btn.txt);
-    set('--accent-fill-hover',_mixHex(btn.fill,'#000000',.12));
-    set('--info',_mixHex(ink,'#000000',_lum(ink)>.45?.35:0)||ink);
+    set('--accent-fill-hover',_mixHex(btn.fill,'#ffffff',.14));
+    set('--info',_statusOnSurface(ink,baseSurface,'#5a97a2'));
+  }else{
+    // Editorial paper base — same as :root light. Brand tint ≤8% so paper stays paper.
+    const baseBg='#faf8f4',baseSide='#f2ede4',baseFg='#17171a';
+    set('--bg',`color-mix(in srgb, ${mid} 7%, ${baseBg})`);
+    set('--surface','#ffffff');
+    set('--sidebar',`color-mix(in srgb, ${deep} 9%, ${baseSide})`);
+    set('--fg',baseFg);
+    set('--shadow-card','0 1px 2px color-mix(in srgb,#000 5%,transparent),0 0 0 1px color-mix(in srgb,var(--fg) 6%,transparent)');
+    let acc=gold;if(_cr(acc,'#ffffff')<3)acc=mid;if(_cr(acc,'#ffffff')<3)acc=deep;
+    acc=_ensureContrast(acc,'#ffffff',4.5);
+    set('--accent',acc);set('--blue-2',acc);set('--blue',_mixHex(acc,'#000000',.12));
+    set('--coral',_ensureContrast(ink,'#ffffff',3));
+    set('--ok',_statusOnSurface(ok,'#ffffff','#2f7d5a'));
+    set('--green',_statusOnSurface(ok,'#ffffff','#2f7d5a'));
+    set('--err',_statusOnSurface(err,'#ffffff','#c23b2b'));
+    set('--red',_statusOnSurface(err,'#ffffff','#c23b2b'));
+    set('--orange',_statusOnSurface(ink,'#ffffff','#a85f1e'));
+    const btn=_fitContrast(acc);
+    set('--accent-fill',btn.fill);set('--on-accent',btn.txt);
+    set('--accent-fill-hover',_mixHex(btn.fill,'#000000',.1));
+    set('--info',_statusOnSurface(ink,'#ffffff','#3f6f78'));
   }
 }
 function applyAppearance(){
   const h=document.documentElement,r=h.style;
-  TVARS.forEach(v=>r.removeProperty(v));r.removeProperty('--serif');
+  // Always clear inline overrides first so editorial can fall back to pure CSS tokens.
+  TVARS.forEach(v=>r.removeProperty(v));r.removeProperty('--serif');r.removeProperty('--shadow-card');
   const mode=getMode(),palette=getPalette(),resolved=resolvedMode(mode);
-  // Explicit light|dark pins data-theme (beats prefers-color-scheme). System leaves it
-  // unset only when using CSS defaults; with a named palette we pin the resolved mode.
-  if(mode==='system'&&!palette){h.removeAttribute('data-theme');}
-  else h.setAttribute('data-theme',resolved);
-  if(palette)_applyNamedPalette(palette,resolved);
-  // Browser chrome / mobile status bar
+  const isEditorial=!palette||palette==='editorial';
+
+  if(mode==='system'&&isEditorial){
+    // Original behaviour: follow OS, pure CSS (no inline recolor).
+    h.removeAttribute('data-theme');
+  }else{
+    h.setAttribute('data-theme',resolved);   // pin light|dark over prefers-color-scheme
+    if(!isEditorial)_applyNamedPalette(palette,resolved);
+    else r.setProperty('--serif',_themeFont('editorial'));  // font only; colours from CSS
+  }
   const meta=$('meta[name="theme-color"]');
-  if(meta){const bg=getComputedStyle(h).getPropertyValue('--bg').trim()||(resolved==='dark'?'#121211':'#faf8f4');
-    meta.setAttribute('content',bg.startsWith('#')?bg:(resolved==='dark'?'#121211':'#faf8f4'));}
+  if(meta){
+    const bg=getComputedStyle(h).getPropertyValue('--bg').trim();
+    meta.setAttribute('content',(bg&&bg.startsWith('#'))?bg:(resolved==='dark'?'#121211':'#faf8f4'));
+  }
 }
 function setMode(mode){
   if(mode!=='light'&&mode!=='dark'&&mode!=='system')return;
   localStorage.setItem('wa-mode',mode);
+  // System = OS light/dark + the default editorial palette (the "system" theme).
+  // Light/Dark keep whatever theme is selected so you can preview each palette in both.
+  if(mode==='system'){
+    localStorage.setItem('wa-palette','editorial');
+    api('/api/settings',{field:'theme',value:'editorial'})
+      .then(r=>{if(r.settings)S.settings=r.settings;}).catch(()=>{});
+  }
   applyAppearance();
-  buildAppearanceControls();   // refresh Light/Dark/System "on" state
+  buildAppearanceControls();   // refresh Light/Dark/System "on" + theme label
 }
 function setPalette(name){
   if(!name||!(S.themes||{})[name])return;
   localStorage.setItem('wa-palette',name);
+  // Picking a named theme leaves Light/Dark alone; if you were on System, switch to the
+  // resolved OS mode so the chosen palette actually shows (System is editorial-only).
+  if(getMode()==='system'){
+    localStorage.setItem('wa-mode',resolvedMode('system'));
+  }
   applyAppearance();
-  // Shared setting so the TUI and web agree on the palette name.
   api('/api/settings',{field:'theme',value:name}).then(r=>{if(r.settings)S.settings=r.settings;}).catch(()=>{});
-  // Keep the dropdown label in sync if we re-render later without a full rebuild.
   const el=$('#themeSel');if(el){el.dataset.value=name;const lbl=el.querySelector('.csel-lbl');if(lbl)lbl.textContent=name;}
+  // Mode buttons may need a re-render if we left System for Light/Dark.
+  buildAppearanceControls();
 }
 // Back-compat aliases (settings save + any leftover callers).
 function applyWebTheme(id){
@@ -984,7 +1070,7 @@ async function pauseRun(){
   try{
     await api('/api/pause',{job:RUN.job});
     RUN.status='pausing';
-    toast('Pausing… finishes the current step, then stops (resumable)');
+    toast('Pausing after this step (resumable)');
     if(view==='run')renderRunInner();updateBadge();
   }catch(e){toast(e.message,1)}}
 
@@ -1008,16 +1094,16 @@ function renderStudio(){
   const has=PLAN.approaches.length;
   $('#view').innerHTML=`
   <div class="hero${has?' compact':''}">
-    <h1 class="hero-h">What would you like to explore?</h1>
-    <div class="hero-sub">Start with a topic — the agent proposes angles, then researches, drafts, and self-critiques.</div>
+    <h1 class="hero-h">What are you writing?</h1>
+    <div class="hero-sub">Give a topic. The agent proposes angles, researches, drafts, and critiques its own work.</div>
     <div class="composer-card" id="composer">
-      <textarea id="topic" class="composer-field" rows="4" placeholder="Describe your topic, question, or idea…"
+      <textarea id="topic" class="composer-field" rows="4" placeholder="Topic, question, or idea…"
         oninput="PLAN.topic=this.value"
         onkeydown="if(event.key==='Enter'&&(event.metaKey||event.ctrlKey)){event.preventDefault();doPlan()}">${esc(PLAN.topic)}</textarea>
       <div class="composer-actions">
         <button type="button" class="advtoggle" id="advBtn" aria-expanded="${PLAN.adv?'true':'false'}" aria-controls="advPanel" onclick="toggleAdv()">
           <svg class="ico" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><line x1="4" y1="8" x2="20" y2="8"/><line x1="4" y1="16" x2="20" y2="16"/><circle cx="10" cy="8" r="2.3" fill="var(--surface)"/><circle cx="15" cy="16" r="2.3" fill="var(--surface)"/></svg>
-          <span>Advanced settings</span><span class="chev">▾</span></button>
+          <span>Advanced</span><span class="chev">▾</span></button>
         <button class="primary composer-go" onclick="doPlan()" ${PLAN.planning?'disabled':''}>${PLAN.planning?'proposing…':'Propose angles'}<span class="go-arrow">→</span></button>
       </div>
     </div>
@@ -1027,12 +1113,12 @@ function renderStudio(){
         <div class="advfield"><span class="advlbl">Units <span class="muted">optional</span></span><input id="units" type="number" min="1" placeholder="auto"></div>
       </div>
       <div class="advfield"><span class="advlbl">Requirements <span class="muted">optional</span></span>
-        <textarea id="intake" placeholder="Audience, tone, must-includes, target length…" oninput="PLAN.intake=this.value">${esc(PLAN.intake)}</textarea></div>
-      <div class="advfield"><span class="advlbl">This piece <span class="muted">blank inherits your Settings defaults</span></span>
+        <textarea id="intake" placeholder="Audience, tone, must-includes, length…" oninput="PLAN.intake=this.value">${esc(PLAN.intake)}</textarea></div>
+      <div class="advfield"><span class="advlbl">This piece <span class="muted">blank = Settings defaults</span></span>
         <div class="advgrid">${vsel('persona',o.personas)}${vsel('emotion',o.emotions)}${vsel('register',o.registers)}${vsel('field',o.fields)}${vsel('citation_style',o.citation_styles)}</div></div>
       <div class="advfield"><span class="advlbl">${flabel('seo_keyword')} <span class="muted">optional</span></span>
-        <input id="sv-seo" placeholder="The search term you want this piece to rank for" value="${esc(PLAN.seo)}" oninput="PLAN.seo=this.value"></div>
-      <div class="advnote">Real mode · runs use your API keys · nothing is posted anywhere</div>
+        <input id="sv-seo" placeholder="Search term to rank for" value="${esc(PLAN.seo)}" oninput="PLAN.seo=this.value"></div>
+      <div class="advnote">Uses your API keys. Nothing is posted anywhere.</div>
     </div></div></div>
   </div>
   <div id="approaches">${has?renderApproaches():''}</div>`;
@@ -1069,7 +1155,7 @@ async function doStart(){
     // Re-read Format in case the user changed it after proposing (must re-plan if mode flips).
     const modeNow=selVal('mode')||PLAN.mode||'article';
     if(PLAN.mode&&modeNow!==PLAN.mode){
-      return toast('Format changed — click Propose angles again so the angles match',1);
+      return toast('Format changed; click Propose angles again',1);
     }
     PLAN.mode=modeNow;
     const ov={};['persona','emotion','register','field','citation_style'].forEach(n=>{if(PLAN.overrides[n])ov[n]=PLAN.overrides[n];});
@@ -1090,19 +1176,19 @@ function pipeHTML(phase,mode){
 function runActivity(log){
   for(let i=log.length-1;i>=0;i--){const l=log[i].trim();let m;
     if(/^== (Chapter|Section)/.test(l))return{lbl:l.replace(/^==\s*|\s*==$/g,''),sub:'starting this unit',work:1};
-    if(/^writing \(draft\)/.test(l))return{lbl:'Drafting',sub:'the writer is composing',work:1};
-    if((m=l.match(/^writing \(revision (\d+)\)/)))return{lbl:'Revising · pass '+m[1],sub:'applying the critic’s notes',work:1};
-    if(/^critiqu/.test(l))return{lbl:'Critiquing',sub:'the critic is grading this draft',work:1};
-    if(/research/i.test(l))return{lbl:'Researching',sub:'gathering and reading sources',work:1};
-    if(/verif/i.test(l))return{lbl:'Verifying claims',sub:'checking each citation against its source',work:1};
-    if(/humaniz/i.test(l))return{lbl:'Humanizing',sub:'stripping AI tells',work:1};
-    if(/^\[OK\] committed/.test(l))return{lbl:l.replace('[OK] ','').replace(/^./,c=>c.toUpperCase()),sub:'committed to disk',work:0,ok:1};
-    if(/^\[consolidat/.test(l))return{lbl:'Consolidating',sub:'cross-checking the whole piece',work:1};
-    if(/^\[production\]/.test(l))return{lbl:'Assembling the manuscript',sub:'front/back matter and exports',work:1};
-    if(/^\[learn\]/.test(l))return{lbl:'Learning',sub:'distilling reusable craft skills',work:1};
+    if(/^writing \(draft\)/.test(l))return{lbl:'Drafting',sub:'writer composing',work:1};
+    if((m=l.match(/^writing \(revision (\d+)\)/)))return{lbl:'Revising · pass '+m[1],sub:'applying critic notes',work:1};
+    if(/^critiqu/.test(l))return{lbl:'Critiquing',sub:'grading this draft',work:1};
+    if(/research/i.test(l))return{lbl:'Researching',sub:'reading sources',work:1};
+    if(/verif/i.test(l))return{lbl:'Verifying claims',sub:'checking citations against sources',work:1};
+    if(/humaniz/i.test(l)||/no-ai-slop/i.test(l))return{lbl:'De-slop',sub:'stripping AI tells',work:1};
+    if(/^\[OK\] committed/.test(l))return{lbl:l.replace('[OK] ','').replace(/^./,c=>c.toUpperCase()),sub:'on disk',work:0,ok:1};
+    if(/^\[consolidat/.test(l))return{lbl:'Consolidating',sub:'cross-checking the piece',work:1};
+    if(/^\[production\]/.test(l))return{lbl:'Assembling',sub:'front/back matter and exports',work:1};
+    if(/^\[learn\]/.test(l))return{lbl:'Learning',sub:'craft skills from this run',work:1};
     if(/^[—-].*[—-]$/.test(l))return{lbl:'Finished',sub:'',work:0,ok:1};
   }
-  return{lbl:'Starting the run',sub:'warming up',work:1};
+  return{lbl:'Starting',sub:'',work:1};
 }
 function runVerdict(log){
   for(let i=log.length-1;i>=0;i--){const m=log[i].match(/verdict=(\w+)\s+confidence=([\d.]+)\s+blocking=(\d+)\s+nits=(\d+)/);
@@ -1112,7 +1198,7 @@ function runVerdict(log){
 function renderRun(){$('#view').innerHTML=head('Live','Run')+'<div id="runWrap"></div>';RUN._shell='';renderRunInner();}
 function renderRunInner(){
   const w=$('#runWrap');if(!w)return;const st=RUN.state||{};
-  if(!RUN.job){if(RUN._shell!=='empty'){w.innerHTML='<div class="card"><div class="muted">No live run. Start one in the Studio, or resume from Projects.</div></div>';RUN._shell='empty';}return;}
+  if(!RUN.job){if(RUN._shell!=='empty'){w.innerHTML='<div class="card"><div class="muted">No live run. Start one in Studio, or resume from Projects.</div></div>';RUN._shell='empty';}return;}
   // Rebuild the shell ONLY when the job or status changes - so the spinner and phase pulse
   // animate continuously through the stream instead of restarting on every log event.
   const key=RUN.job+'|'+RUN.status;
@@ -1120,10 +1206,10 @@ function renderRunInner(){
     RUN._shell=key;RUN._pipe='';RUN._logN=0;
     const done=RUN.status==='done',err=RUN.status==='error',paused=RUN.status==='paused',pausing=RUN.status==='pausing';
     const db=(done&&RUN.project)?`<div class="banner success"><span class="bi">✓</span>
-      <div style="flex:1">Finished — <b>${esc(RUN.project)}</b> is ready to read.</div>
-      <button class="primary" onclick="openPiece('${RUN.project}')">Read the piece →</button></div>`:
+      <div style="flex:1"><b>${esc(RUN.project)}</b> is ready to read.</div>
+      <button class="primary" onclick="openPiece('${RUN.project}')">Read →</button></div>`:
       (paused&&RUN.project)?`<div class="banner"><span class="bi">⏸</span>
-      <div style="flex:1">Paused — <b>${esc(RUN.project)}</b> is saved. Resume from Projects when ready.</div>
+      <div style="flex:1"><b>${esc(RUN.project)}</b> paused and saved. Resume from Projects.</div>
       <button class="primary" onclick="resumeProjectFromRun()">Resume →</button></div>`:'';
     const chipCls=RUN.status==='running'||pausing?'blue':done?'ok':err?'err':paused?'warn':'';
     w.innerHTML=db+`<div class="card">
@@ -1168,13 +1254,24 @@ function renderRunInner(){
 /* projects */
 function renderProjects(){
   _projSnap=JSON.stringify(S.projects);
-  const rows=S.projects.map(p=>`<tr class="click" tabindex="0" data-kb onclick="go('project','${p.id}')">
-    <td>${esc(p.title||p.id)}${p.title?`<div class="muted" style="font-family:var(--mono);font-size:10px">${esc(p.id)}</div>`:''}</td><td class="muted">${p.mode}</td>
-    <td><span class="chip ${p.phase==='done'?'ok':p.pending_review?'err':'blue'}">${esc(p.phase)}</span>${p.agentic?'<span class="chip blue">agentic</span>':''}</td>
-    <td class="num">${p.committed}/${p.total_units??'?'}</td><td class="num">${fmtK(p.words)}</td></tr>`).join('');
-  $('#view').innerHTML=head('Archive','Projects')+`<div class="section"><table><tr><th>project</th><th>mode</th><th>phase</th><th class="num">units</th><th class="num">words</th></tr>
-    ${rows||'<tr><td colspan="5" class="muted">nothing yet — start one in the Studio</td></tr>'}</table></div>`;
-  refreshState();
+  const rows=S.projects.map(p=>{
+    const live=S.active_job&&S.active_job.project===p.id;
+    const phaseCls=p.phase==='done'?'ok':p.pending_review?'err':live?'blue':'blue';
+    // slug ids are [a-z0-9-]; embed safely in a JS string for the onclick
+    const idJs=JSON.stringify(p.id);
+    return `<tr class="click" tabindex="0" data-kb onclick="go('project',${idJs})">
+    <td>${esc(p.title||p.id)}${p.title?`<div class="muted" style="font-family:var(--mono);font-size:10px">${esc(p.id)}</div>`:''}</td>
+    <td class="muted">${esc(p.mode||'')}</td>
+    <td><span class="chip ${phaseCls}">${esc(p.phase||'?')}</span>${live?'<span class="chip blue">live</span>':''}${p.agentic?'<span class="chip blue">agentic</span>':''}</td>
+    <td class="num">${p.committed}/${p.total_units??'?'}</td>
+    <td class="num">${fmtK(p.words)}</td>
+    <td class="num" style="width:1%;white-space:nowrap" onclick="event.stopPropagation()">
+      <button type="button" class="text danger" data-tip="Delete permanently (draft, running, or finished)"
+        onclick="event.stopPropagation();deleteProject(${idJs})">Delete</button></td></tr>`;}).join('');
+  $('#view').innerHTML=head('Archive','Projects',
+    'Drafts, runs in progress, and finished pieces. Delete from this list or inside a project.')+
+    `<div class="section"><table><tr><th>project</th><th>mode</th><th>phase</th><th class="num">units</th><th class="num">words</th><th></th></tr>
+    ${rows||'<tr><td colspan="6" class="muted">nothing yet; start one in Studio</td></tr>'}</table></div>`;
 }
 /* project detail */
 let PJ={id:null,data:null,tab:'overview',artifact:null,artText:'',trace:[],evals:null,tele:null,rejected:null};
@@ -1203,13 +1300,13 @@ function renderProjectInner(){
     ${PJ.data.title?`<span class="chip" data-tip="the project's folder id">${esc(PJ.id)}</span>`:''}
     <span class="chip ${st.phase==='done'?'ok':'blue'}">${esc(st.phase||'?')}</span>
     <span class="chip">${st.committed||0}/${st.num_sections||st.num_chapters||'?'} committed</span>
-    ${PJ.data.has_trace?'<span class="chip blue" data-tip="this run kept a log of every controller decision - see Activity">decision log</span>':''}
+    ${PJ.data.has_trace?'<span class="chip blue" data-tip="controller decisions for this run (Activity tab)">decision log</span>':''}
     <span class="spacer"></span>
     ${st.phase==='done'?`<button class="primary" onclick="readPiece()">Read</button>`:''}
     <button class="${st.phase==='done'?'secondary':'primary'}" onclick="resumeProject()">${st.phase==='done'?'Re-run':'Run / resume'}</button>
-    <button class="secondary" data-tip="critic scores each section 1-5 · uses your API key" onclick="projectAction('evaluate')">Eval</button>
-    <button class="secondary" data-tip="on-page audit + keyword pack · uses your API key" onclick="projectAction('seo')">SEO</button>
-    <button class="secondary" data-tip="X thread, LinkedIn post, headlines · uses your API key" onclick="projectAction('promote')">Promote</button>
+    <button class="secondary" data-tip="critic scores each section 1–5 (uses your API key)" onclick="projectAction('evaluate')">Eval</button>
+    <button class="secondary" data-tip="on-page audit + keyword pack (uses your API key)" onclick="projectAction('seo')">SEO</button>
+    <button class="secondary" data-tip="X thread, LinkedIn post, headlines (uses your API key)" onclick="projectAction('promote')">Promote</button>
     <button class="danger" onclick="delProject()">Delete</button></div>
   <div style="margin-bottom:18px"><!-- block wrapper: .seg is inline-flex, which #view>*'s auto margins can't align to the column -->
     <div class="seg" id="pjTabs">${tabs.map(t=>`<button class="${PJ.tab===t?'on':''}" data-tab="${t}" onclick="switchTab('${t}')">${t}</button>`).join('')}</div></div>
@@ -1225,19 +1322,47 @@ async function resumeProject(){try{const d=await api('/api/resume',{project:PJ.i
 async function resumeProjectFromRun(){   // banner on the Live run view after a pause
   if(!RUN.project)return;
   try{const d=await api('/api/resume',{project:RUN.project});attachJob(d.job,RUN.project);go('run');}catch(e){toast(e.message,1)}}
-const SPENDS={evaluate:['Run the eval?','The critic scores every committed section (one model call each) with your API key.'],
-  seo:['Run the SEO audit?','One or two model calls to name keywords; the on-page checks are local.'],
-  promote:['Build the promo pack?','A few model calls draft the X thread, LinkedIn post, teaser, and headlines.'],
-  restyle:['Rewrite in this voice?','One model call per section, facts preserved; the original stays untouched.']};
+const SPENDS={evaluate:['Run the eval?','The critic scores every committed section (one model call each). Uses your API key.'],
+  seo:['Run the SEO audit?','One or two model calls for keywords. On-page checks are local.'],
+  promote:['Build the promo pack?','Drafts an X thread, LinkedIn post, teaser, and headlines.'],
+  restyle:['Rewrite in this voice?','One model call per section. Facts stay; original is untouched.']};
 async function projectAction(action,extra){
   const pf=SPENDS[action];   // slow where the user decides, fast where the system responds
   if(pf&&!await confirmModal({title:pf[0],body:pf[1],confirmLabel:'Start'}))return;
-  try{const d=await api('/api/action',{project:PJ.id,action,...(extra||{})});attachJob(d.job,PJ.id);toast(action+' started — see Live run');go('run');}catch(e){toast(e.message,1)}}
-async function delProject(){
-  const ok=await confirmModal({title:'Delete project?',danger:true,confirmLabel:'Delete permanently',
-    requireText:PJ.id,body:`This permanently deletes <b>${esc(PJ.id)}</b> and its index. Type the id to confirm.`});
+  try{const d=await api('/api/action',{project:PJ.id,action,...(extra||{})});attachJob(d.job,PJ.id);toast(action+' started; open Live run');go('run');}catch(e){toast(e.message,1)}}
+async function delProject(){return deleteProject(PJ.id);}
+/** Permanently delete any project (draft / running / finished). Simple Yes/No confirm. */
+async function deleteProject(pid){
+  if(!pid)return;
+  const p=(S.projects||[]).find(x=>x.id===pid)||{};
+  const title=p.title||pid,phase=p.phase||'unknown';
+  const live=!!(S.active_job&&S.active_job.project===pid)||(RUN.project===pid&&(RUN.status==='running'||RUN.status==='pausing'));
+  const ok=await confirmModal({
+    title:'Delete this project?',
+    danger:true,
+    confirmLabel:'Yes, delete',
+    cancelLabel:'No',
+    body:`Delete <b>${esc(title)}</b>?`+
+      `<div class="muted small" style="margin-top:8px"><code>${esc(pid)}</code> · ${esc(p.mode||'piece')} · phase <b>${esc(phase)}</b>`+
+      (live?' · <b>live run will stop</b>':'')+
+      `</div><div class="muted small" style="margin-top:6px">Removes files and index. Cannot be undone.</div>`});
   if(!ok)return;
-  try{await api('/api/delete',{project:PJ.id,confirm:PJ.id});toast('deleted');await refreshState();go('projects');}catch(e){toast(e.message,1)}}
+  try{
+    // Stop a live job for this project first so the run view doesn't keep a ghost stream.
+    if(live&&RUN.job){try{await api('/api/pause',{job:RUN.job});}catch(_){/* best-effort */}}
+    // Server still wants confirm === project id (API guard); UI is Yes/No only.
+    await api('/api/delete',{project:pid,confirm:pid});
+    if(RUN.project===pid){
+      if(RUN.es){try{RUN.es.close();}catch(_){}}
+      RUN={job:null,project:null,log:[],state:null,es:null,status:null};updateBadge();
+    }
+    if(PJ.id===pid)PJ={id:null,data:null,tab:'overview',artifact:null,artText:'',trace:[],evals:null,tele:null,rejected:null};
+    toast('deleted '+pid);
+    await refreshState();
+    if(view==='project'||view==='run')go('projects');
+    else if(view==='projects')renderProjects();
+  }catch(e){toast(e.message||'delete failed',1)}
+}
 function scoreSeries(){const sc=PJ.evals?.scores||[];return ['insight','clarity','structure','evidence'].map(k=>({key:k,points:sc.map(s=>s?.[k]).filter(v=>typeof v==='number')}));}
 function pjOverview(){
   const s=PJ.data.state||{},sc=PJ.evals?.scores||[],unit=s.num_sections?'section':'chapter',t=PJ.tele?.summary?.totals||{};
@@ -1260,7 +1385,7 @@ function pjOverview(){
     ['persona',s.persona||'—'],['seo keyword',s.seo_keyword||'—'],['deep research',s.deep_research]].map(([k,v])=>`<span class="chip">${k}: ${esc(String(v))}</span>`).join('')}</div></div>`;
 }
 function pjActivity(){
-  if(!PJ.trace.length){$('#pjBody').innerHTML='<div class="muted">No agent trace — this piece ran the fixed pipeline (agentic off).</div>';return;}
+  if(!PJ.trace.length){$('#pjBody').innerHTML='<div class="muted">No agent trace. This piece used the fixed pipeline (agentic off).</div>';return;}
   const uc={};(PJ.tele?.summary?.by_unit||[]).forEach(([u,c,tk,co])=>uc[u]={c,tk,co});
   const evs=PJ.trace.map(r=>{
     const cls=r.scope==='unit-outcome'?(r.first_pass?'good':'bad'):r.scope==='run-result'?'res':'act';
@@ -1270,7 +1395,7 @@ function pjActivity(){
     else line=`<b>${esc(r.unit||'run')}</b> → <span class="chip blue">${esc(r.action)}</span> ${r.reason?esc(String(r.reason).slice(0,150))+(String(r.reason).length>150?'…':''):''} ${r.query?'<span class="muted">« '+esc(String(r.query).slice(0,80))+(String(r.query).length>80?'…':'')+' »</span>':''} ${r.result?'<span class="muted">'+esc(String(r.result))+'</span>':''}`;
     const cost=(r.scope==='unit-outcome'&&uc[r.unit])?` <span class="chip">${fmt$(uc[r.unit].co)} · ${fmtK(uc[r.unit].tk)} tok</span>`:'';
     return `<div class="ev ${cls}"><div class="when">${esc((r.ts||'').replace('T',' ').slice(0,19))}</div><div class="body">${line}${cost}</div></div>`;}).join('');
-  $('#pjBody').innerHTML=`<div class="section"><div class="lbl">agent activity — every decision, joined with per-unit cost</div><div class="tl">${evs}</div></div>`;
+  $('#pjBody').innerHTML=`<div class="section"><div class="lbl">agent activity · decisions + per-unit cost</div><div class="tl">${evs}</div></div>`;
 }
 function pjEvals(){
   const ev=PJ.evals||{},att=(ev.attempts||[]).map(a=>`<tr><td>${esc(a.section??a.chapter_id??'?')}</td><td class="num">${a.attempt??'?'}</td>
@@ -1286,7 +1411,7 @@ function pjArtifacts(){
   const arts=PJ.data.artifacts||[];
   $('#pjBody').innerHTML=`<div class="row" style="margin-bottom:14px">${arts.map(a=>`<button class="${PJ.artifact===a?'primary':'secondary'}" onclick="loadArtifact('${a}')">${a}</button>`).join('')||'<span class="muted">no artifacts yet</span>'}</div>
     ${PJ.artifact?`<div class="copybar"><button class="secondary" onclick="copyText(PJ.artText)">Copy ${esc(PJ.artifact)}</button></div>`:''}
-    <div class="card"><div class="md${PJ.artifact==='manuscript'?' read':''}" id="artBody">${PJ.artifact?md(PJ.artText):'<span class="muted">pick a document — manuscript, SEO report, evidence, promo drafts…</span>'}</div></div>`;
+    <div class="card"><div class="md${PJ.artifact==='manuscript'?' read':''}" id="artBody">${PJ.artifact?md(PJ.artText):'<span class="muted">pick a document: manuscript, SEO report, evidence, promo…</span>'}</div></div>`;
 }
 async function loadArtifact(name){try{const d=await api(`/api/artifact?project=${encodeURIComponent(PJ.id)}&name=${encodeURIComponent(name)}`);
   PJ.artifact=name;PJ.artText=d.text;pjArtifacts();}catch(e){toast(e.message,1)}}
@@ -1294,12 +1419,12 @@ function pjRejected(){
   const r=PJ.rejected||{},recs=r.records||[],imgs=r.unused_images||[],vers=r.versions||[];
   const recRows=recs.map(x=>`<tr><td>${esc(x.unit||'—')}</td><td>${esc(x.kind||'?')}</td><td class="small">${esc(x.ref||'')}</td><td class="muted small">${esc(x.reason||'')}</td></tr>`).join('');
   $('#pjBody').innerHTML=`
-  <div class="section"><div class="lbl">dropped images — generated but not in the final piece (${imgs.length})</div>
-    <div class="row" style="margin-bottom:10px">${imgs.map(p=>`<button class="secondary" onclick="viewSvg('${esc(p)}')">${esc(p.split('/').pop())}</button>`).join('')||'<span class="muted small">none — every generated figure made it in</span>'}</div>
+  <div class="section"><div class="lbl">dropped images · generated but not in the final piece (${imgs.length})</div>
+    <div class="row" style="margin-bottom:10px">${imgs.map(p=>`<button class="secondary" onclick="viewSvg('${esc(p)}')">${esc(p.split('/').pop())}</button>`).join('')||'<span class="muted small">none; every generated figure made it in</span>'}</div>
     <div id="svgView"></div></div>
   <div class="section"><div class="lbl">recorded rejects</div>
     ${recRows?`<table><tr><th>unit</th><th>kind</th><th>ref</th><th>reason</th></tr>${recRows}</table>`:'<div class="muted small">nothing recorded</div>'}</div>
-  <div class="section"><div class="lbl">draft snapshots (variants + revisions, newest last) — ${vers.length}</div>
+  <div class="section"><div class="lbl">draft snapshots · variants + revisions, newest last (${vers.length})</div>
     <div class="row">${vers.map(v=>`<button class="secondary" onclick="loadArtifact('versions/${esc(v)}')">${esc(v)}</button>`).join('')||'<span class="muted small">none</span>'}</div>
     ${PJ.artifact&&PJ.artifact.startsWith('versions/')?`<div class="card" style="margin-top:12px"><div class="md">${md(PJ.artText)}</div></div>`:''}</div>`;
 }
@@ -1309,21 +1434,21 @@ function pjExport(){
   const fmts=S.options.export_formats||['pdf','epub','html','docx','txt','md'];
   const regs=S.options.registers||[],pers=S.options.personas||[],emos=S.options.emotions||[];
   $('#pjBody').innerHTML=`
-  <div class="section"><div class="lbl">copy for a platform — paste straight in, no cleanup</div>
+  <div class="section"><div class="lbl">copy for a platform · paste-ready</div>
     <div class="row">
       <button class="secondary" onclick="copyFor('medium')">Copy for Medium</button>
       <button class="secondary" onclick="copyFor('substack')">Copy for Substack</button>
       <button class="secondary" onclick="copyFor('x')">Copy for X</button></div>
-    <div class="muted small" style="margin-top:8px">Medium &amp; Substack copy rich HTML — headings, formatting, and <b>images + diagrams inlined</b> — so a paste into a new draft matches this piece exactly. X copies your promo thread as plain text (run <b>Promote</b> first).</div></div>
+    <div class="muted small" style="margin-top:8px">Medium and Substack get rich HTML (headings, formatting, images + diagrams inlined). X gets the promo thread as plain text (run <b>Promote</b> first).</div></div>
   <div class="section"><div class="lbl">export the manuscript</div>
     <div class="row">${fmts.map(f=>`<button class="${f==='pdf'?'primary':'secondary'}" onclick="projectAction('export',{format:'${f}'})">${f}</button>`).join('')}</div>
-    <div class="muted small" style="margin-top:8px">Renders locally - no model calls. Writes into the project folder (same as the TUI).</div></div>
+    <div class="muted small" style="margin-top:8px">Local render, no model calls. Writes into the project folder (same as the TUI).</div></div>
   <div class="section"><div class="lbl">rewrite in a different voice (facts preserved)</div>
     <div class="row" style="margin-bottom:10px">
       ${optSel('rsReg',regs,'','Style: none')}${optSel('rsPer',pers,'','Persona: none')}${optSel('rsEmo',emos,'','Emotion: none')}
       <button class="primary" onclick="doRestyle()">Rewrite</button></div>
-    <div class="muted small">Produces <code>restyled/&lt;combo&gt;.md</code> — the original is untouched. Open it under Artifacts.</div></div>
-  <div class="section"><div class="lbl">re-fix (deterministic, no LLM)</div>
+    <div class="muted small">Writes <code>restyled/&lt;combo&gt;.md</code>. Original stays put. Open under Artifacts.</div></div>
+  <div class="section"><div class="lbl">re-fix (no LLM)</div>
     <button class="secondary" onclick="projectAction('polish')">Polish references + figures</button>
     <button class="secondary" onclick="projectAction('evidence')">Rebuild evidence report</button></div>`;
 }
@@ -1343,17 +1468,17 @@ async function copyFor(target){   // platform-ready copy: rich HTML for Medium/S
         'text/plain':new Blob([d.text||''],{type:'text/plain'})})]);
     }else{await navigator.clipboard.writeText(d.text||'');}
     const name=target.charAt(0).toUpperCase()+target.slice(1);
-    toast(`Copied for ${name} — paste into a new ${name} draft (formatting + images included)`);
-  }catch(e){toast('copy failed — '+(e.message||e),1);}
+    toast(`Copied for ${name}; paste into a new draft (formatting + images included)`);
+  }catch(e){toast('copy failed: '+(e.message||e),1);}
 }
 function pjCost(){$('#pjBody').innerHTML=teleTables(PJ.tele?.summary||{totals:{}},PJ.tele?.records||[]);}
 /* telemetry */
 async function renderTelemetry(){
-  $('#view').innerHTML=head('Observability','Telemetry')+loadingHTML();
-  let d;try{d=await api('/api/telemetry');}catch(e){$('#view').innerHTML=head('Observability','Telemetry')+`<div class="card">✗ ${esc(e.message)}</div>`;return;}
+  $('#view').innerHTML=head('Cost','Telemetry')+loadingHTML();
+  let d;try{d=await api('/api/telemetry');}catch(e){$('#view').innerHTML=head('Cost','Telemetry')+`<div class="card">✗ ${esc(e.message)}</div>`;return;}
   const t=d.summary.totals,runs=(d.summary.runs||[]).slice(-14).reverse();
   let cum=0;const cumToks=(d.records||[]).map(r=>cum+=(r.total_tokens||0));
-  $('#view').innerHTML=head('Observability','Telemetry','Cost, tokens, latency and cache — per agent, per unit (loop), per model, per session run.')+`
+  $('#view').innerHTML=head('Cost','Telemetry','Tokens, latency, and spend by agent, unit, model, and run.')+`
   <div class="metrics" style="margin-bottom:22px">
     <div class="cell"><div class="k">total cost</div><div class="v blue">${fmt$(t.cost)}</div></div>
     <div class="cell"><div class="k">tokens</div><div class="v">${fmtK(t.tokens)}</div><div class="sub">${fmtK(t.cached_tokens)} cached</div></div>
@@ -1364,7 +1489,7 @@ async function renderTelemetry(){
   <div class="section">${tokchart(cumToks)}</div>
   <div class="section"><div class="lbl">per session run — newest first</div>
     <table><tr><th>run id</th><th>project</th><th class="num">calls</th><th class="num">tokens</th><th class="num">cost</th></tr>
-    ${runs.map(([rid,proj,c,tk,co])=>`<tr><td class="num small">${esc(rid)}</td><td>${proj&&proj!=='-'?esc(proj):`<span class="muted" data-tip="calls made before a project exists — proposing editorial angles">angle proposals</span>`}</td><td class="num">${c}</td><td class="num">${fmtK(tk)}</td><td class="num">${fmt$(co)}</td></tr>`).join('')||'<tr><td colspan="5" class="muted">no runs recorded</td></tr>'}</table></div>
+    ${runs.map(([rid,proj,c,tk,co])=>`<tr><td class="num small">${esc(rid)}</td><td>${proj&&proj!=='-'?esc(proj):`<span class="muted" data-tip="calls before a project exists (proposing angles)">angle proposals</span>`}</td><td class="num">${c}</td><td class="num">${fmtK(tk)}</td><td class="num">${fmt$(co)}</td></tr>`).join('')||'<tr><td colspan="5" class="muted">no runs recorded</td></tr>'}</table></div>
   ${teleTables(d.summary,d.records)}`;
 }
 function teleTables(sum,records){
@@ -1383,13 +1508,11 @@ function teleTables(sum,records){
     ${(sum.by_unit&&sum.by_unit.length>1)?`<div class="section"><div class="lbl">per unit (loop)</div>${tbl(sum.by_unit,'unit')}</div>`:`<div class="section"><div class="lbl">per model</div>${tbl(sum.by_model,'model')}</div>`}</div>
     <div class="section"><div class="lbl">recent calls</div><div class="scroll-x"><table><tr><th>time</th><th>agent</th><th>unit</th><th>model</th><th class="num">tokens</th><th class="num">cost</th><th class="num">latency</th><th></th></tr>${recent}</table></div></div>`;
 }
-/* memory — the five things the agent remembers about you, each manageable. The through-line
-   is "the agent slowly becomes you": skills it learned, preferences you keep asking for,
-   mistakes it must avoid, your voice, and who you are. */
+/* memory — skills, preferences, watch-list, voice exemplars, profile */
 let MEMTAB='skills',MEM=null;
 const MEMTABS=[['skills','Skills'],['preferences','Preferences'],['watch','Watch-list'],['voice','Voice'],['profile','Profile']];
 async function renderMemory(){
-  $('#view').innerHTML=`<div class="memview">`+head('Craft','Memory','Everything the agent remembers about you — so each piece sounds more like you than the last. Manage all five kinds here.')+`
+  $('#view').innerHTML=`<div class="memview">`+head('Craft','Memory','What the agent keeps about you: skills, preferences, watch-list, voice, profile.')+`
     <div class="tabwrap"><div class="seg" id="memTabs">${MEMTABS.map(([t,l])=>`<button type="button" class="${MEMTAB===t?'on':''}" data-mt="${t}" onclick="switchMemTab('${t}')">${l}</button>`).join('')}</div></div>
     <div id="memBody">${loadingHTML()}</div></div>`;
   try{MEM=await api('/api/memory');}catch(e){const el=$('#memBody');if(el)el.innerHTML=`<div class="card">✗ ${esc(e.message)}</div>`;return;}
@@ -1413,7 +1536,7 @@ function _skillSummary(body){const t=_stripFm(body);
 function memSkills(){
   const order={trusted:0,candidate:1,retired:2};   // trusted first, retired last (scannable)
   SKROWS=[...(MEM.skills||[])].sort((a,b)=>(order[a.status]??1)-(order[b.status]??1)||a.name.localeCompare(b.name));
-  if(!SKROWS.length)return memEmpty('No learned skills yet','As the agent writes and self-critiques, it distills a reusable technique whenever the same note keeps recurring — then A/B-tests each one against its own absence. Trusted skills won their duels; retired ones lost.');
+  if(!SKROWS.length)return memEmpty('No learned skills yet','When the same craft note keeps recurring, the agent turns it into a skill and A/B-tests it. Trusted skills won their duels; retired ones lost.');
   const items=SKROWS.map((s,i)=>{const sc=s.status==='trusted'?'ok':s.status==='retired'?'err':'blue';
     const stat=`used ${s.applied}×`+(s.duels?` · ${Math.round(s.duel_wr*100)}% win-rate`:'');
     return `<div class="memitem${s.status==='retired'?' dim':''}"><div class="memhead" onclick="memToggle('${i}')">
@@ -1425,26 +1548,26 @@ function memSkills(){
         <div class="memact"><span class="small muted">status</span>
           ${sel('mkst-'+i,['candidate','trusted','retired'],s.status,{cb:v=>memSkillStatus(i,v)})}
           <button type="button" class="text danger" onclick="memSkillDelete(${i})">delete</button></div></div></div>`;}).join('');
-  return `<div class="section"><div class="lbl">learned skills — trusted first · click to read, retire, or delete</div>${items}</div>`;
+  return `<div class="section"><div class="lbl">learned skills · trusted first · click to read, retire, or delete</div>${items}</div>`;
 }
 function memSkillStatus(i,v){const s=SKROWS[i];if(!s||v===s.status)return;memOp({kind:'skill',op:'status',name:s.name,status:v},s.name+' → '+v);}
 async function memSkillDelete(i){const s=SKROWS[i];if(!s)return;
-  if(!await confirmModal({title:'Delete skill?',danger:true,confirmLabel:'Delete permanently',body:`This removes <b>${esc(s.name)}</b> and its history for good. To keep it out of retrieval but reversible, set it <i>retired</i> instead.`}))return;
+  if(!await confirmModal({title:'Delete skill?',danger:true,confirmLabel:'Delete permanently',body:`Removes <b>${esc(s.name)}</b> and its history. Prefer <i>retired</i> if you might want it back.`}))return;
   memOp({kind:'skill',op:'delete',name:s.name},'deleted '+s.name);}
 
 function memPrefs(){const rows=MEM.preferences||[];
   const list=rows.length?rows.map((p,i)=>`<div class="memrow"><span class="mtext">${esc(p.text)}</span>
-      ${p.count>1?`<span class="chip" data-tip="you've asked ${p.count}×">×${p.count}</span>`:''}
+      ${p.count>1?`<span class="chip" data-tip="asked ${p.count}×">×${p.count}</span>`:''}
       <button type="button" class="iconbtn" data-tip="forget this" onclick="memPrefDelete(${i})">×</button></div>`).join('')
-    :`<div class="memempty"><div class="t">Nothing yet</div><div class="s">Your review and revise corrections accumulate here, and the agent follows them on the next run. ×N shows how often you've asked — the more you repeat a note, the harder it sticks.</div></div>`;
-  return `<div class="section"><div class="lbl">standing preferences — what you keep asking for</div>${list}
-    <div class="row memadd"><input id="mem-pref" placeholder="Add a preference — e.g. “never open with a rhetorical question”" onkeydown="if(event.key==='Enter')memPrefAdd()"><button type="button" class="primary" onclick="memPrefAdd()">Add</button></div></div>`;
+    :`<div class="memempty"><div class="t">Nothing yet</div><div class="s">Review and revise notes land here. The agent applies them on the next run. ×N is how often you repeated a note.</div></div>`;
+  return `<div class="section"><div class="lbl">standing preferences · what you keep asking for</div>${list}
+    <div class="row memadd"><input id="mem-pref" placeholder="e.g. never open with a rhetorical question" onkeydown="if(event.key==='Enter')memPrefAdd()"><button type="button" class="primary" onclick="memPrefAdd()">Add</button></div></div>`;
 }
 function memPrefAdd(){const inp=$('#mem-pref'),v=(inp?inp.value:'').trim();if(!v)return toast('type a preference first',1);memOp({kind:'pref',op:'add',text:v},'added');}
 function memPrefDelete(i){const p=(MEM.preferences||[])[i];if(!p)return;memOp({kind:'pref',op:'delete',text:p.text},'forgotten');}
 
-function memWatch(){return `<div class="section"><div class="lbl">watch-list — cross-run failure patterns the agent avoids</div>
-  <div class="muted small hint">The agent appends a pattern here when the same mistake recurs across runs, then checks new drafts against it. Edit freely; saving an empty box clears it.</div>
+function memWatch(){return `<div class="section"><div class="lbl">watch-list · failure patterns to avoid</div>
+  <div class="muted small hint">Patterns the agent checks new drafts against. Edit freely; empty + save clears it.</div>
   <textarea id="mem-watch" class="mono">${esc(MEM.watch_list||'')}</textarea>
   <div class="row memadd"><button type="button" class="primary" onclick="memWatchSave()">Save watch-list</button></div></div>`;
 }
@@ -1456,21 +1579,21 @@ function memVoice(){const rows=MEM.voice||[];
       <span class="chev" id="mkchev-v${i}">▾</span></div>
     <div class="membody" id="mk-v${i}" style="display:none"><div class="md small" style="max-width:none">${md(v.text)}</div>
       <div class="memact"><button type="button" class="text danger" onclick="memVoiceDelete(${i})">delete</button></div></div></div>`).join('')
-    :`<div class="memempty"><div class="t">No exemplars yet</div><div class="s">Paste writing you admire — your own or an author's. The writer matches its rhythm and diction instead of a generic register (showing a target beats describing it, especially on a smaller model).</div></div>`;
-  return `<div class="section"><div class="lbl">voice exemplars — writing the agent matches</div>${list}
+    :`<div class="memempty"><div class="t">No exemplars yet</div><div class="s">Paste prose whose rhythm you want. The writer matches that diction instead of a generic register.</div></div>`;
+  return `<div class="section"><div class="lbl">voice exemplars · writing the agent matches</div>${list}
     <div class="memnew"><div class="lbl">add an exemplar</div>
       <input id="mem-voice-title" placeholder="Title (optional)">
-      <textarea id="mem-voice-text" placeholder="Paste a paragraph or two of prose whose voice you want the agent to emulate…"></textarea>
+      <textarea id="mem-voice-text" placeholder="Paste a paragraph or two…"></textarea>
       <div class="row memadd"><button type="button" class="primary" onclick="memVoiceAdd()">Save exemplar</button></div></div></div>`;
 }
 function memVoiceAdd(){const t=$('#mem-voice-text'),ti=$('#mem-voice-title');const v=t?t.value.trim():'';
   if(!v)return toast('paste some text first',1);memOp({kind:'voice',op:'add',title:ti?ti.value:'',text:v},'exemplar saved');}
 async function memVoiceDelete(i){const v=(MEM.voice||[])[i];if(!v)return;
-  if(!await confirmModal({title:'Delete exemplar?',danger:true,confirmLabel:'Delete',body:`Remove <b>${esc(v.name)}</b> from your voice exemplars?`}))return;
+  if(!await confirmModal({title:'Delete exemplar?',danger:true,confirmLabel:'Delete',body:`Remove <b>${esc(v.name)}</b>?`}))return;
   memOp({kind:'voice',op:'delete',name:v.name},'deleted');}
 
-function memProfile(){return `<div class="section"><div class="lbl">profile — who you are, in your own words</div>
-  <div class="muted small hint">Standing context the agent keeps in mind for every piece: your background, expertise, who you write for, anything it should always know. Saving an empty box clears it.</div>
+function memProfile(){return `<div class="section"><div class="lbl">profile · who you are</div>
+  <div class="muted small hint">Background, audience, and standing context for every piece. Empty + save clears it.</div>
   <textarea id="mem-profile">${esc(MEM.profile||'')}</textarea>
   <div class="row memadd"><button type="button" class="primary" onclick="memProfileSave()">Save profile</button></div></div>`;
 }
@@ -1491,61 +1614,61 @@ const SET_GROUPS={
 const SETTAB_ORDER=['run','research','voice','cost','agentic','keys','models','app'];
 const SETTAB_LABEL={keys:'API keys',models:'Model routing'};
 const REQ_ENUMS=new Set(['mode','cost_mode','agentic_policy','diagram_engine','provider','search_provider','theme']);
-const SET_TIPS={cost_mode:'budget pins the spend-heavy knobs, routes judges to the flash tier, and engages the prompt cache',
-  autonomous:'never pauses for review - commits the best draft and moves on',
-  divergent_drafts:'N first drafts at varied temperatures; the judge picks the strongest',
+const SET_TIPS={cost_mode:'budget pins spend-heavy knobs, routes judges to flash, and turns on the prompt cache',
+  autonomous:'no review pauses; commits the best draft and continues',
+  divergent_drafts:'N first drafts at varied temperatures; the judge picks one',
   max_revisions:'critique-and-revise loops allowed per section',
-  min_insight:'critic insight score (1-5) required to approve; 0 turns the gate off',
-  use_researcher:'web grounding per unit - off means citations cannot be verified',
-  search_provider:'web-search backend; keyed ones need a key in the API keys tab (DuckDuckGo is keyless)',
-  image_source:'ordered list of free-licensed sources to try, first hit wins. openverse & wikimedia are keyless; pixabay/pexels/unsplash need a key (API keys tab); generate uses an image model. None left? a diagram is drawn.',
-  image_model:'image-gen model slug (e.g. gpt-image-1, dall-e-3); needed when “generate” is a chosen source',
-  image_provider:'host for image gen (blank = the main provider); lets chat and images use different hosts',
+  min_insight:'critic insight (1–5) required to approve; 0 turns the gate off',
+  use_researcher:'web grounding per unit; off means citations cannot be verified',
+  search_provider:'web-search backend; keyed ones need a key (DuckDuckGo is keyless)',
+  image_source:'sources in order, first hit wins. openverse & wikimedia are keyless; stock needs a key; generate needs an image model. Empty list draws a diagram.',
+  image_model:'image-gen slug (e.g. gpt-image-1, dall-e-3) when “generate” is a source',
+  image_provider:'host for image gen (blank = main provider)',
   deep_research:'multi-source fetch + synthesis; slower, richer sourcing',
   verify_claims:'checks each cited claim against its source; unsupported claims block',
-  humanize:'rewrites each unit to strip AI tells',craft_passes:'surgical show-dont-tell and de-passive passes',
+  humanize:'rewrites each unit to strip AI tells',craft_passes:'show-dont-tell and de-passive passes',
   agentic:'an LLM controller picks the next action instead of the fixed pipeline',
-  budget_tokens_per_unit:'budget mode scales the session cap with the piece size',
-  max_run_tokens:'hard ceiling - the run pauses resumably when it hits',
-  provider:'the model host you run on; set its key in the API keys tab',
-  seo_keyword:'target search keyword woven into the piece from the start (title, opening, headings)',
-  auto_promote:'after a run: apply SEO + build a promo pack (local drafts you post yourself; posts nothing)',
-  register:'genre profile: rules, structure, exemplars',persona:'voice manner layered over the register',
-  field:'structure template (inverted-pyramid, imrad, how-to, three-act, ...); blank = the register default',
-  mode:'article = one focused piece; book = multi-chapter manuscript',
-  num_chapters:'how many chapters a book run writes',
-  num_sections:'how many sections an article run writes',
-  consolidate_every:'rebuild the running canon/summary every N units so long pieces stay coherent',
-  divergent_skeletons:'draft several outlines and pick the best before writing',
-  tournament_judge:'when drafts compete, an LLM judge picks the winner',
-  skill_duels:'A/B-test each applied skill against its own absence to prove it helps',
-  skill_distill:'retire near-duplicate skills so retrieval stays sharp',
-  verify_excerpt_chars:'how much of each source to fetch when checking a claim',
-  watch_blocking:'a matched watch-list pattern blocks the draft (off = advisory only)',
-  use_images:'include figures/images in non-fiction pieces',
-  diagram_engine:'renderer for generated SVG diagrams (auto = builtin)',
-  table_read:'a full read-through pass that catches cross-section issues',
-  table_read_revise:'also run the table-read on revisions',
-  escalate_below_confidence:'jump to a stronger model when confidence drops below this (0 = never)',
+  budget_tokens_per_unit:'budget mode scales the session cap with piece size',
+  max_run_tokens:'hard ceiling; the run pauses when it hits (resumable)',
+  provider:'model host; set its key in the API keys tab',
+  seo_keyword:'search keyword for title, opening, and headings',
+  auto_promote:'after a run, write SEO + promo drafts locally (posts nothing)',
+  register:'genre profile: rules, structure, exemplars',persona:'voice manner over the register',
+  field:'structure template (inverted-pyramid, imrad, how-to, three-act…); blank = register default',
+  mode:'article = one piece; book = multi-chapter',
+  num_chapters:'chapters per book run',
+  num_sections:'sections per article run',
+  consolidate_every:'rebuild canon/summary every N units',
+  divergent_skeletons:'several outlines first; pick the best before full draft',
+  tournament_judge:'LLM judge picks the winner among competing drafts',
+  skill_duels:'A/B-test each skill against its absence',
+  skill_distill:'retire near-duplicate skills',
+  verify_excerpt_chars:'source chars to fetch when checking a claim',
+  watch_blocking:'matched watch-list pattern blocks the draft (off = advisory only)',
+  use_images:'include figures in non-fiction pieces',
+  diagram_engine:'SVG diagram renderer (auto = builtin)',
+  table_read:'full read-through for cross-section issues',
+  table_read_revise:'also table-read on revisions',
+  escalate_below_confidence:'use a stronger model when confidence drops below this (0 = never)',
   escalate_on_contradiction:'escalate when the fact-checker finds a contradiction',
-  citation_style:'how citations are formatted (apa, mla, chicago, numeric, …)',
-  emotion:'emotional tenor layered over the register',
-  article_cohesion:'a final pass that smooths transitions across an article',
-  book_cohesion:'a final pass that smooths transitions across a book',
-  strip_inline_citations:'remove inline [n] markers from the final prose',
-  rank_references:'order the reference list by relevance',
-  use_embeddings:'semantic skill retrieval (needs sentence-transformers installed)',
-  max_context_chars:'cap the context sent per call (lower = cheaper, shorter memory)',
-  request_timeout:'per-request network timeout, in seconds',
-  agentic_policy:'how the agentic controller decides the next action',
-  agentic_controller_model:'model that drives the agentic loop (blank = the default model)',
+  citation_style:'apa, mla, chicago, numeric…',
+  emotion:'emotional tenor over the register',
+  article_cohesion:'final pass that smooths transitions across an article',
+  book_cohesion:'final pass that smooths transitions across a book',
+  strip_inline_citations:'remove inline [n] markers from final prose',
+  rank_references:'order references by relevance',
+  use_embeddings:'semantic skill retrieval (needs sentence-transformers)',
+  max_context_chars:'context cap per call (lower = cheaper, shorter memory)',
+  request_timeout:'per-request network timeout in seconds',
+  agentic_policy:'how the controller picks the next action',
+  agentic_controller_model:'controller model (blank = default)',
   agentic_max_unit_steps:'max controller steps per unit before falling back',
-  agentic_factcheck_panel:'a panel of models cross-checks facts',
-  agentic_inline_tools:'let the writer call tools mid-draft',
-  agentic_critique_panel:'a panel critiques each draft',
-  default_user:'which brain/workspace to use (letters, digits, - . _)',
-  export_dir:'where rendered exports are written (blank = the project folder)',
-  theme:'color palette (editorial, mimi, …) — pair with the Light/Dark control in the top bar'};
+  agentic_factcheck_panel:'panel of models cross-checks facts',
+  agentic_inline_tools:'writer may call tools mid-draft',
+  agentic_critique_panel:'panel critiques each draft',
+  default_user:'brain/workspace id (letters, digits, - . _)',
+  export_dir:'where exports land (blank = project folder)',
+  theme:'color palette (editorial, mimi…); use Light/Dark in the top bar for mode'};
 function _setDropdowns(){const o=S.options||{};
   const rnd=a=>['random',...(a||[])];   // voice fields also accept "random" = pick one per piece
   return{mode:o.modes,register:rnd(o.registers),field:rnd(o.fields),persona:rnd(o.personas),
@@ -1554,7 +1677,7 @@ function _setDropdowns(){const o=S.options||{};
   theme:Object.keys(S.themes||{})};}
 async function renderSettings(){
   await refreshState();
-  $('#view').innerHTML=head('Setup','Settings','Writes settings.yaml in the agent home (same file the TUI /set edits); clamped server-side. Appearance is a separate browser preference, top-right.')+`
+  $('#view').innerHTML=head('Setup','Settings','Edits settings.yaml in the agent home (same file as TUI /set). Appearance is the top-right control.')+`
     <div style="margin-bottom:18px"><div class="seg" id="setTabs">${SETTAB_ORDER.map(t=>`<button class="${SETTAB===t?'on':''}" data-st="${t}" onclick="switchSetTab('${t}')">${esc(SETTAB_LABEL[t]||(SET_GROUPS[t]&&SET_GROUPS[t].label)||t)}</button>`).join('')}</div></div>
     <div id="setBody"></div>`;
   renderSetBody();
@@ -1599,7 +1722,7 @@ function renderSetBody(){
   if(SETTAB==='models'){
     const mrow=(n,m)=>`<div class="settingrow"><div class="setmeta"><label for="mdl-${n}">${flabel(n)}</label></div><div class="setctl"><input id="mdl-${n}" data-n="${n}" value="${esc(m)}" onblur="saveModel('${n}',this)" onkeydown="if(event.key==='Enter')this.blur()"></div></div>`;
     const nodes=Object.entries(S.models.nodes||{}).map(([n,m])=>mrow(n,m)).join('');
-    el.innerHTML=`<div class="section"><div class="muted small" style="margin-bottom:12px">per-node model slugs (OpenRouter-style <code>vendor/model</code>, or a bare slug on a first-party host). Set the host + its key in the App and API keys tabs.</div>
+    el.innerHTML=`<div class="section"><div class="muted small" style="margin-bottom:12px">Per-node model slugs (<code>vendor/model</code> on OpenRouter, or a bare slug on a first-party host). Host + key live under App and API keys.</div>
       ${mrow('default',S.models.default)}${nodes}</div>`;
     return;}
   const g=SET_GROUPS[SETTAB];if(!g)return;
@@ -1620,13 +1743,13 @@ async function renderKeys(el){
     <button class="text" onclick="testKey('${kind}','${it.id}','${it.env}')">verify</button>
     <span class="small" id="kt-${it.env}" style="margin-left:2px"></span></div>`;
   el.innerHTML=`<div class="section"><div class="lbl">model hosts</div>
-      <div class="muted small" style="margin-bottom:10px">Keys are written to <code>.env</code> in the agent home and shared by the web dashboard and the TUI. Set the key for the host you run on (choose it under App → <code>provider</code>), then <b>verify</b> to confirm it works.</div>
+      <div class="muted small" style="margin-bottom:10px">Keys go in <code>.env</code> in the agent home (shared by web and TUI). Set the host under App → <code>provider</code>, paste its key, then <b>verify</b>.</div>
       ${k.hosts.map(h=>row('host',h)).join('')}</div>
     <div class="section"><div class="lbl">web search</div>
-      <div class="muted small" style="margin-bottom:10px">Only the provider you pick under Research needs a key; DuckDuckGo is keyless. <b>verify</b> runs one live search.</div>
+      <div class="muted small" style="margin-bottom:10px">Only the Research search provider needs a key. DuckDuckGo is keyless. <b>verify</b> runs one live search.</div>
       ${k.search.map(s=>row('search',s)).join('')}</div>
     ${(k.images&&k.images.length)?`<div class="section"><div class="lbl">image sources</div>
-      <div class="muted small" style="margin-bottom:10px">Openverse and Wikimedia are keyless — no key needed. These stock providers need a free API key; only sources you pick under Research → <code>image_source</code> are used. <b>verify</b> runs one live fetch.</div>
+      <div class="muted small" style="margin-bottom:10px">Openverse and Wikimedia need no key. Stock providers need a free API key. Only sources listed under Research → <code>image_source</code> are used. <b>verify</b> runs one live fetch.</div>
       ${k.images.map(s=>row('image',s)).join('')}</div>`:''}`;
 }
 async function saveKey(env){
@@ -1647,14 +1770,14 @@ async function saveSetting(name){
     const gen=String(((r.settings||[]).find(x=>x.name==='image_source')||{}).value||'').split(',').includes('generate');
     const L=flabel(name);
     if(name==='theme'&&av){localStorage.setItem('wa-palette',av);buildAppearanceControls();toast('Theme set to '+av);}  // palette only — keep Light/Dark mode
-    else if(name==='image_model'&&!av&&gen)toast('“Generate” needs an image model — until you set one, images fall back to the stock sources',1);
-    else if(av==='')toast(L+' cleared');                          // empty is valid for most fields; say so honestly
-    else if(av!==String(sent))toast(L+' adjusted to '+av);        // server clamped it (e.g. Minimum insight 99 → 5)
+    else if(name==='image_model'&&!av&&gen)toast('“Generate” needs an image model; until then, stock sources are used',1);
+    else if(av==='')toast(L+' cleared');
+    else if(av!==String(sent))toast(L+' adjusted to '+av);
     else toast(L+' saved');
-    if(name==='mode'&&view==='settings')renderSetBody();          // format change hides/shows book- vs article-only rows
+    if(name==='mode'&&view==='settings')renderSetBody();
   }catch(e){toast(e.message,1)}}
 async function saveModel(node,btn){const el=btn.parentElement.querySelector('[data-n]');
-  try{await api('/api/models',{node,slug:el.value});toast(flabel(node)+' model set to '+el.value);}catch(e){toast(e.message,1)}}
+  try{await api('/api/models',{node,slug:el.value});toast(flabel(node)+' → '+el.value);}catch(e){toast(e.message,1)}}
 
 function toggleSide(){const on=document.body.classList.toggle('side-collapsed');try{localStorage.setItem('sideCollapsed',on?'1':'');}catch(e){}}
 function expandSide(){if(!document.body.classList.contains('side-collapsed'))return;   // logo opens a closed sidebar

@@ -27,8 +27,9 @@ human when it's unsure, and **learns reusable craft skills per user across many 
 > §15.1); a **budget cost mode** (§19 - lean knobs + flash-tier judgment nodes, ≤100k tokens/article
 > target); the **promotion layer** (§24 - `seo` + `promote` commands, SEO/OG tags in the HTML
 > export); **`/update` slash command** (describe changes → AI reviews and advises); seed craft-skills
-> (13 built-in); autonomous mode (best-draft commit + contradiction auto-repair); `NO_SLOP`
-> guardrails injected into every writer/humanizer/critic prompt.
+> (13 built-in, **`no-ai-slop` required** on every unit commit — petergyang/no-ai-slop, pinned in
+> retrieval + de-slop at commit); autonomous mode (best-draft commit + contradiction auto-repair);
+> `NO_SLOP` / `slop.py` guardrails in every writer/humanizer/critic prompt.
 >
 > Two deliberate deviations: (1) the orchestrator (§6) is a **durable on-disk state machine**, not
 > LangGraph - the brain on disk is the checkpoint, giving resumable runs; LangGraph stays an
@@ -1851,6 +1852,22 @@ Files: `webui/server.py` (API + jobs), `webui/static/index.html` (the SPA, no bu
 `tests/test_webui.py` (API shape, run-to-done flow, SSE close, artifact-traversal guard,
 settings clamp, model-file isolation, memory ops, `/api/share`). The old Gradio demo
 (`demo/app.py`) is untouched - it remains the zero-install marketing demo; this is the working surface.
+
+**Appearance (2026-07-27).** Web top bar: **Light | Dark | System** × theme dropdown (all
+`ui.THEMES`). System = OS mode + editorial CSS tokens only (no JS recolor). Light/Dark keep the
+selected palette; non-editorial themes use a light brand tint on the editorial surface ladder with
+fixed body ink/parch for AA contrast. Dropdown menus use `position: fixed` so they are not clipped.
+**Pause** honors mid-unit (after write / between attempts), not only unit boundaries. **Projects**
+list and project page can **Delete** any phase (draft / running / finished) via Yes/No confirm;
+API still requires `confirm == project id`. Live job for that project is stopped first.
+**Books** write `mode: "book"` into `run_state.json`.
+
+**Required no-ai-slop (2026-07-27).** `skills.REQUIRED_SKILL = "no-ai-slop"` is always pinned first
+in `relevant_skills` / `pin_required_skills`. Bundle skill refreshed on seed (`_FORCE_SEED`).
+Defaults from petergyang/no-ai-slop merge into user preferences + empty watch-list
+(`brain.seed_default_preferences`). `slop.py` lexicon + hard rules expanded. Every book/article
+`_commit` / `_commit_section` runs `humanizer.humanize` as a de-slop pass before writing the unit
+file (independent of the humanize setting). Preferences inject into writer `requirements`.
 
 ---
 

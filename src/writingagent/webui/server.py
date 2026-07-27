@@ -74,6 +74,9 @@ class Job:
         self.emit({"t": "log", "line": line})
 
     def finish(self, status: str, error: str = "") -> None:
+        # Idempotent: delete-while-running and the worker's finally both call finish.
+        if self.status != "running":
+            return
         self.status = status
         self.error = error
         self.emit({"t": "done", "status": status, "error": error,
@@ -233,8 +236,10 @@ def _keys_payload() -> dict:
 
 
 def _themes() -> dict:
+    # STOPS feeds the web palette renderer (distinct dark surfaces per theme);
+    # hex-only fields are applied as CSS vars, Rich colour names (e.g. grey54) are skipped.
     keep = ("GOLD", "GOLD_HI", "INK", "PARCH", "DIM", "RULE", "ERR",
-            "ON_CLR", "OFF_CLR", "DESC")
+            "ON_CLR", "OFF_CLR", "DESC", "STOPS")
     return {name: {k.lower(): v for k, v in t.items() if k in keep}
             for name, t in ui.THEMES.items()}
 
@@ -942,11 +947,36 @@ class Handler(BaseHTTPRequestHandler):
             self._json({"ok": False, "detail": hint})
 
     def _delete(self, body: dict) -> None:
+        """Permanently delete a project at any phase (draft, running, finished).
+
+        If a live job is writing that project, request a pause and finish the job so
+        the Live run view doesn't keep a ghost stream. Disk delete may still fail
+        on Windows if a file is locked mid-write — caller sees a clear error.
+        """
         from .. import orchestrator
         pid = body.get("project", "")
         if body.get("confirm") != pid:
             return self._err("confirm must equal the project id")
-        orchestrator.delete_book(body.get("user") or _uid(), pid)
+        # Stop any in-flight job for this project (ongoing runs).
+        for job in list(_jobs.jobs.values()):
+            if job.status == "running" and job.project == pid:
+                job.control.pause = True
+                try:
+                    job.log("[i] project deleted — stopping run")
+                except Exception:  # noqa: BLE001
+                    pass
+                # Mark finished so EventSource clients close; the worker may still
+                # unwind, but the UI no longer treats it as live.
+                if job.status == "running":
+                    job.finish("error", "project deleted")
+        try:
+            orchestrator.delete_book(body.get("user") or _uid(), pid)
+        except FileNotFoundError:
+            return self._err(f"no project '{pid}'", 404)
+        except PermissionError as e:
+            return self._err(str(e), 409)
+        except ValueError as e:
+            return self._err(str(e), 400)
         self._json({"ok": True})
 
 

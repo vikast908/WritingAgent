@@ -386,7 +386,7 @@ def _masthead_side(cfg, settings, warn: str = ""):
     cmds.add_column(style=DIM, no_wrap=True)
     for cmd, desc in rows:
         cmds.add_row(cmd, desc)
-    tagline, stack = "an autonomous writing studio", _stack_label(cfg, settings)
+    tagline, stack = "write researched, self-critiqued long-form", _stack_label(cfg, settings)
     parts = [Text(tagline, style=f"italic {INK}"), Text(stack, style=DIM),
              Text(""), Text("GET STARTED", style=f"bold {GOLD}"), cmds]
     if warn:
@@ -400,7 +400,7 @@ def _banner(console, cfg: ModelConfig | None = None, settings: Settings | None =
     lines = _wordmark()
     if not console:
         print("\n".join(lines))
-        print("an autonomous writing studio - books, articles & more")
+        print("write researched, self-critiqued long-form - books, articles & more")
         return
     from rich.padding import Padding
     from rich.table import Table
@@ -566,8 +566,8 @@ def _welcome(console, cfg: ModelConfig, settings: Settings, uid: str) -> None:
     # canned text with zero indication why (chat replies with the same boilerplate,
     # runs "succeed" with placeholder prose).
     fake = os.getenv("WRITINGAGENT_FAKE", "").lower() in ("1", "true", "yes")
-    fake_msg = (f"{_SYM('warn')} FAKE MODE — placeholder output, no real AI calls ($0). Add a key "
-                "with /setkey for real runs (or unset WRITINGAGENT_FAKE).")
+    fake_msg = (f"{_SYM('warn')} FAKE MODE: placeholder output, no real AI calls ($0). "
+                "Add a key with /setkey for real runs (or unset WRITINGAGENT_FAKE).")
 
     if not console:
         if fake:

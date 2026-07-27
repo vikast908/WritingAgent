@@ -793,20 +793,25 @@ colored mark.
 
 One identity, **recolored - never restructured**.
 
-**Modes.** System (auto) · Light · Dark - one ink + manuscript-red identity;
-System follows the OS. Preference stored per-client, independent of engine
-settings.
+**Modes (web).** System · Light · Dark, independent of the theme palette.
+- **System** follows the OS and uses the **editorial CSS tokens** (paper
+  `#faf8f4` / night `#121211`). No JS recolor of editorial.
+- **Light / Dark** pin mode. With **editorial**, colours still come only from
+  CSS. With a **named theme**, the same surface ladder is kept; brand colour
+  tints bg/sidebar lightly; body text stays editorial ink/parch (≥ 4.5:1).
+- Preference is per-browser (`localStorage`), separate from engine `settings.theme`
+  (palette name shared with the TUI).
 
-**Named themes.** A shared palette catalog recolors the flat editorial layout—
-same structure, shapes, type, and shadows; only color values change. Theme
-authoring may derive colors programmatically, but committed manifests contain
-resolved light/dark values for every semantic color.
+**Named themes.** The shared catalog (TUI `ui.THEMES`, exposed as `/api/state`
+`themes` including `stops`) recolors accents and soft surface tint only.
+Structure, shape, type scale, and shadows do not change. Each theme may set a
+display font. Body text must not follow a washed `parch`/`gold_hi` on dark
+surfaces.
 
-**Theming contract.** A valid theme defines every mode-dependent semantic color,
-including surfaces, text hierarchy, action states, control borders, focus,
-status, fills, scrim, and categorical data colors. Body text is ≥ 4.5:1 and
-essential UI/graphics are ≥ 3:1 on every allowed surface. CI validates the full
-matrix before shipping; defining only ink, paper, and accent is insufficient.
+**Theming contract.** Body text ≥ 4.5:1 and essential UI ≥ 3:1 on every allowed
+surface. Accents on named themes are contrast-fitted to surface. Editorial and
+System must match the baked CSS tokens in `webui/static/index.html` — never
+derive editorial colours from the TUI GOLD/PARCH map.
 
 **Terminal (TUI).** The default “ink & brass” skin preserves manuscript red as
 the interaction accent. Brass is decorative/secondary; success, warning, error,
@@ -897,12 +902,12 @@ an **interactive TUI** (Rich + prompt_toolkit), and a **one-shot CLI**.
   loader, drop-cap ReadingView on the manuscript.
 - **Web views:** Studio · Live run (SSE) · Projects · Project (Overview /
   Activity / Evals / Artifacts / **Rejected** / **Export** / Cost) · Telemetry ·
-  Skills · Settings. Export offers all six formats + a **Rewrite** (restyle in a
-  style/persona/emotion). Custom `.csel` dropdowns, `ConfirmModal`
-  (type-to-confirm), themed scrollbars.
-- **Theming:** System / Light / Dark + the shared named-theme catalog
-  (`ui.THEMES`) - colors-only recolor of the editorial layout, matched between
-  web and TUI.
+  Memory · Settings. Export offers all six formats + a **Rewrite** (restyle in a
+  style/persona/emotion). Custom `.csel` dropdowns (fixed menus), `ConfirmModal`
+  (Yes/No for delete), themed scrollbars. Projects list Delete for any phase.
+- **Theming:** System / Light / Dark × named palette (`ui.THEMES`). Editorial and
+  System use pure CSS tokens; other themes tint the same ladder. Matched to TUI
+  palette names; web mode preference is browser-local.
 - **TUI target skin “ink & brass”:** manuscript red is the interaction accent;
   brass is secondary/decorative; semantic status colors remain distinct. The
   former gold-primary palette and multicolor wordmark are deprecated because
