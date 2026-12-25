@@ -31,6 +31,7 @@ __all__ = [
     '_cmd_table',
     '_feat_row',
     '_book_status_rows',
+    '_unit_pos',
     '_welcome',
     '_write_env_key',
     '_first_run_setup',
@@ -66,10 +67,11 @@ def _sync_palette() -> None:
     """
     import sys
 
-    from . import chat, commands, dashboard, repl
+    from . import chat, commands, dashboard, dispatch, repl, slash
     from . import help as _help
     names = ("GOLD", "GOLD_HI", "INK", "PARCH", "DIM", "RULE", "ERR", "ON_CLR", "OFF_CLR")
-    targets = [sys.modules[__name__], chat, commands, dashboard, repl, _help,
+    targets = [sys.modules[__name__], chat, commands, dashboard, dispatch, repl,
+               slash, _help,
                sys.modules.get(__package__)]
     for mod in targets:
         if mod is None:
@@ -246,14 +248,16 @@ def _write_env_key(env_name: str, value: str) -> Path | None:
 
     The live set comes FIRST so the key works this session even if persistence fails
     (locked-down home dir, etc.). Returns the .env path on success, or ``None`` when it
-    couldn't be written (the caller tells the user it's session-only)."""
+    couldn't be written (the caller tells the user it's session-only). An existing file we
+    can't read is left alone - it may hold other keys."""
+    value = "".join(value.split())                     # a pasted line break would add .env lines
     os.environ[env_name] = value                       # session-live first - never lost
     env_path = brain.HOME / ".env"
     line = f"{env_name}={value}"
     try:
         try:
             existing = env_path.read_text(encoding="utf-8").splitlines()
-        except (FileNotFoundError, OSError):
+        except FileNotFoundError:
             existing = []
         for i, ln in enumerate(existing):
             if ln.strip().startswith(f"{env_name}="):
@@ -261,9 +265,10 @@ def _write_env_key(env_name: str, value: str) -> Path | None:
                 break
         else:
             existing.append(line)
+        env_path.parent.mkdir(parents=True, exist_ok=True)
         env_path.write_text("\n".join(existing).strip("\n") + "\n", encoding="utf-8")
         return env_path
-    except OSError:                                    # read-only location, etc. - session-only
+    except (OSError, UnicodeDecodeError):              # read-only location, etc. - session-only
         return None
 
 
@@ -446,8 +451,8 @@ def _banner(console, cfg: ModelConfig | None = None, settings: Settings | None =
 def _section(console, title: str) -> None:
     from rich.rule import Rule
     from rich.text import Text
-    label = Text(f" {_FLEURON}  ", style=GOLD_HI)      # yellow flame-tip fleuron
-    label.append(f"{title} ", style=f"bold {GOLD}")    # blazing-orange title
+    label = Text(f" {_FLEURON}  ", style=GOLD_HI)      # the section mark
+    label.append(f"{title} ", style=f"bold {GOLD}")    # the title, in the accent
     console.print(Rule(label, style=RULE, align="left"))
 
 
@@ -466,6 +471,14 @@ def _feat_row(label: str, enabled: bool, desc: str) -> tuple[str, str]:
     indicator = (f"[bold {ON_CLR}]{_SYM('on')} on [/]  {label}" if enabled
                  else f"[{OFF_CLR}]{_SYM('off')} off[/]  {label}")
     return (indicator, desc)
+
+
+def _unit_pos(st: dict, noun: str) -> str:
+    """"3/6" for a run's position. A finished run points one past its last unit, so cap it."""
+    cur, tot = st.get(f"current_{noun}", "?"), st.get(f"num_{noun}s", "?")
+    if isinstance(cur, int) and isinstance(tot, int):
+        cur = min(cur, tot)
+    return f"{cur}/{tot}"
 
 
 def _projects_table(console, uid: str, projects: list[tuple[str, str]]) -> None:
@@ -491,15 +504,13 @@ def _projects_table(console, uid: str, projects: list[tuple[str, str]]) -> None:
                 src = paths.outline_json if ptype == "article" else paths.book_plan
                 title = (brain.read_json(src) or {}).get("title") if ptype == "article" else None
             title = title or pid
-            if ptype == "article":
-                unit, cur, tot = "sec", st.get("current_section", "?"), st.get("num_sections", "?")
-            else:
-                unit, cur, tot = "ch", st.get("current_chapter", "?"), st.get("num_chapters", "?")
+            pos = (f"sec {_unit_pos(st, 'section')}" if ptype == "article"
+                   else f"ch {_unit_pos(st, 'chapter')}")
             phase = st.get("phase", "-")
             if st.get("pending_review"):
                 status.append(f"{_SYM('warn')} review  ", style=f"bold {ERR}")
             status.append(phase, style=ON_CLR if phase == "done" else (GOLD if phase not in ("-", "") else DIM))
-            status.append(f"  {unit} {cur}/{tot}", style=DIM)
+            status.append(f"  {pos}", style=DIM)
         except Exception:
             title = pid
             status = Text("-", style=DIM)
@@ -518,16 +529,12 @@ def _book_status_rows(uid: str, projects: list[tuple[str, str]]) -> list[tuple[s
                 paths = ArticlePaths(project_id, uid)
                 st = brain.read_json(paths.run_state) or {}
                 phase = st.get("phase", "-")
-                ch = st.get("current_section", "?")
-                total = st.get("num_sections", "?")
-                label = f"[dim]article[/]  {phase}  sec {ch}/{total}"
+                label = f"[dim]article[/]  {phase}  sec {_unit_pos(st, 'section')}"
             else:
                 paths = BookPaths(project_id, uid)
                 st = brain.read_json(paths.run_state) or {}
                 phase = st.get("phase", "-")
-                ch = st.get("current_chapter", "?")
-                total = st.get("num_chapters", "?")
-                label = f"{phase}  ch {ch}/{total}"
+                label = f"{phase}  ch {_unit_pos(st, 'chapter')}"
             pending = "  [bold]⚠ review needed[/]" if st.get("pending_review") else ""
             rows.append((project_id, f"{label}{pending}"))
         except Exception:

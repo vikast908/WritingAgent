@@ -138,7 +138,9 @@ def record_duel(uid: str, name: str, won: bool) -> None:
 def pick_duel_target(uid: str, names: list[str]) -> str | None:
     """Choose which retrieved skill to A/B-test this unit: the least-dueled one that
     hasn't reached MIN_DUELS yet (None once every retrieved skill is decided). Focuses the
-    limited duel budget on still-undecided candidates and tapers off on its own."""
+    limited duel budget on still-undecided candidates and tapers off on its own.
+    REQUIRED_SKILL is applied to every unit regardless, so it is never held out."""
+    names = [n for n in names if n != REQUIRED_SKILL]
     if not names:
         return None
     skills = load_index(uid)["skills"]

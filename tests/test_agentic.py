@@ -267,7 +267,7 @@ def test_evidence_gap_pulls_research_trace(tmp_brain, fake_llm, monkeypatch):
 
     seen = {"flagged": False}
 
-    def _gate_with_evidence_gap(cfg, state, draft, source_text, crit, log):
+    def _gate_with_evidence_gap(cfg, state, draft, source_text, crit, log, audits=None):
         # Force one evidence blocking issue on the first pass so Phase-3 fires; let later
         # attempts pass so the run still completes.
         if not seen["flagged"]:
@@ -311,7 +311,7 @@ def test_evidence_gap_research_skipped_when_not_agentic(tmp_brain, fake_llm, mon
     preserving the equivalence guarantee even when an evidence gap is present."""
     from writingagent.orchestrator import article as art
 
-    def _gate_with_evidence_gap(cfg, state, draft, source_text, crit, log):
+    def _gate_with_evidence_gap(cfg, state, draft, source_text, crit, log, audits=None):
         crit.blocking.append(S.BlockingIssue(
             type="evidence", where="[1]", detail="unsupported", fix="ground it"))
         crit.verdict = "revise"

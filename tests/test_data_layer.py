@@ -111,7 +111,9 @@ def test_skills_promotion_and_retrieval(tmp_brain):
     statuses = dict(skmod.reconcile("u"))
     assert statuses["slow-burn"] == "trusted"
     rel = retrieval.relevant_skills("u", _plan())
-    assert rel and rel[0][0] == "slow-burn"
+    names = [name for name, _body in rel]
+    assert names[0] == skmod.REQUIRED_SKILL     # pinned first on every unit
+    assert "slow-burn" in names
 
 
 def test_humanizer_strips_tells_preserves_code():

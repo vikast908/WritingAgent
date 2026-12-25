@@ -43,6 +43,7 @@ _log = logging.getLogger(__name__)
 
 _provider_id = providers.DEFAULT   # active provider id; see configure_provider
 _client: OpenAI | None = None
+_client_key: str | None = None   # the API key _client was built with (see _get_client)
 _client_lock = threading.Lock()
 _include_cost = False   # ask OpenRouter to report usage.cost (set when client builds)
 
@@ -51,6 +52,7 @@ _include_cost = False   # ask OpenRouter to report usage.cost (set when client b
 _MAX_ATTEMPTS = 4
 _BACKOFF_BASE = 1.0   # seconds; doubles each attempt
 _BACKOFF_CAP = 30.0
+_RETRY_AFTER_CAP = 120.0   # longest server-requested wait we honour (s)
 _request_timeout: float = 60.0   # per-request timeout (s); see configure_timeout
 # Ceiling for the finish_reason=length recovery (complete_text/complete_structured): when a
 # reasoning model spends its whole budget thinking and emits an empty/cut-off reply, we DOUBLE
@@ -326,9 +328,13 @@ def _retry_after(exc: Exception) -> float | None:
     headers = getattr(resp, "headers", None) or {}
     val = headers.get("retry-after") if hasattr(headers, "get") else None
     try:
-        return float(val) if val is not None else None
+        secs = float(val) if val is not None else None
     except (TypeError, ValueError):
         return None
+    # A negative/NaN wait would crash time.sleep, and an hour-long one would look like a hang.
+    if secs is None or not secs >= 0:
+        return None
+    return min(secs, _RETRY_AFTER_CAP)
 
 
 def _backoff_sleep(attempt: int, exc: Exception) -> None:
@@ -368,7 +374,7 @@ def _is_context_overflow(exc: Exception) -> bool:
 
 def _shrink_for_context(messages: list[dict], model: str) -> list[dict]:
     """Make an over-long message list fit the window by hard-truncating the single
-    longest message to 60%. Best-effort - returns the original on any failure."""
+    longest message to 60%. Returns a new list; the input is not modified."""
     out = [dict(m) for m in messages]
     if not out:
         return out
@@ -407,18 +413,24 @@ def _debug_dump(kind: str, model: str, messages: list[dict], output: str) -> Non
 
 
 def _get_client() -> OpenAI:
-    global _client, _include_cost
+    global _client, _client_key, _include_cost
     # Double-checked lock: concurrent first calls (parallel research/image fetch)
-    # must not each build a client.
-    if _client is None:
+    # must not each build a client. Work on a local reference - a configure_* call on
+    # another thread may reset the global between our check and the return. The key is
+    # compared so a corrected /setkey (or the demo's next visitor) never keeps talking
+    # through a client built with the old one.
+    client = _client
+    key = providers.api_key_for(providers.REGISTRY[_provider_id])
+    if client is None or key != _client_key:
         with _client_lock:
-            if _client is None:
-                p = providers.REGISTRY[_provider_id]
+            p = providers.REGISTRY[_provider_id]
+            key = providers.api_key_for(p)
+            client = _client
+            if client is None or key != _client_key:
                 base_url = providers.base_url_for(p)
                 if not base_url:
                     raise RuntimeError(
                         f"provider '{p.id}' has no base URL - set {p.base_url_env}")
-                key = providers.api_key_for(p)
                 if key is None and not p.local:
                     envs = " or ".join(p.key_env) or "(none)"
                     raise RuntimeError(
@@ -427,14 +439,15 @@ def _get_client() -> OpenAI:
                 # Only OpenRouter reports real USD cost in usage; other hosts may
                 # reject the extra body field, so the cost ask is gated per provider.
                 _include_cost = p.reports_cost
-                _client = OpenAI(
+                client = OpenAI(
                     base_url=base_url,
                     api_key=key or "not-needed",   # local servers ignore the key
                     default_headers=dict(p.headers) or None,
                     timeout=_request_timeout,   # a hung connection must not block forever
                     max_retries=0,              # we own retries (classified backoff below)
                 )
-    return _client
+                _client, _client_key = client, key
+    return client
 
 
 # OpenRouter upstream-provider preference. OpenRouter load-balances a model across several
@@ -561,6 +574,8 @@ def complete_text(
         try:
             resp = _get_client().chat.completions.create(**kwargs)
             _record_usage(resp)
+            if not resp.choices:
+                raise _EmptyResponse("response carried no choices")
             content = (resp.choices[0].message.content or "").strip()
             if content:
                 _log_call("text", model, t0, attempt + 1, resp)
@@ -769,11 +784,8 @@ def _json_instruction(schema: type[BaseModel]) -> str:
 
 def _extract_json(text: str) -> str:
     t = text.strip()
-    if t.startswith("```"):
-        t = t.split("```", 2)[1]
-        if t.lower().startswith("json"):
-            t = t[4:]
-        t = t.strip()
+    # Fenced or wrapped in prose: take the outermost {...}. (Not split("```") - the JSON's
+    # own strings may contain fences.)
     if not t.startswith("{"):
         i, j = t.find("{"), t.rfind("}")
         if i != -1 and j != -1:
@@ -817,6 +829,9 @@ def complete_structured(
             kwargs["response_format"] = {"type": "json_object"}
         try:
             resp = _get_client().chat.completions.create(**kwargs)
+            if not resp.choices:   # some hosts report an upstream failure as an empty 200
+                _record_usage(resp)
+                raise _EmptyResponse("response carried no choices")
         except Exception as e:  # noqa: BLE001 - transport/API error
             last_err = e
             if attempt < _MAX_ATTEMPTS - 1:

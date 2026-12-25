@@ -42,7 +42,7 @@ def _command_help_rows(settings: Settings) -> list[tuple[str, str]]:
         ("read", "section (--chapter N) · --summary · --manuscript" if is_article
                  else "chapter (--chapter N) · --summary · --manuscript"),
         ("export [fmt ... | all]", export_desc),
-        ("web", "local browser dashboard (Studio · cost · artifacts)"),
+        ("web", "open the app in your browser: write, read, edit, export"),
         ("memory · skills · list", "canon · craft skills · all projects"),
         ("delete [--yes]", "permanently delete a project"),
         ("/mode book", "book mode (multi-chapter)") if is_article

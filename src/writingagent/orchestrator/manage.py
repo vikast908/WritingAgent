@@ -58,6 +58,9 @@ def delete_book(uid: str, book_id: str) -> None:
 
 
 def record_instruction(uid: str, book_id: str, n: int, instruction: str) -> None:
+    art, paths = ArticlePaths(book_id, uid), BookPaths(book_id, uid)
+    if not art.run_state.exists() and not paths.run_state.exists():
+        raise FileNotFoundError(f"Project '{book_id}' not found.")
     # A user correction is the strongest signal of the user's taste - accumulate it into
     # durable cross-run memory (the learner distills it into skills + watch items). Gated,
     # best-effort: it must never block recording the instruction itself.
@@ -67,7 +70,6 @@ def record_instruction(uid: str, book_id: str, n: int, instruction: str) -> None
             brain.record_preference(uid, instruction)
     except Exception:  # noqa: BLE001
         pass
-    art = ArticlePaths(book_id, uid)
     if art.run_state.exists():
         brain.append_text(art.instruction_of(n), instruction)
         brain.append_text(art.revision_log, f"## Section {n} human instruction\n{instruction}")
@@ -76,7 +78,6 @@ def record_instruction(uid: str, book_id: str, n: int, instruction: str) -> None
         state["review_kind"] = None
         brain.write_json(art.run_state, state)
         return
-    paths = BookPaths(book_id, uid)
     brain.append_text(paths.instruction_of(n), instruction)
     brain.append_text(paths.revision_log, f"## Chapter {n} human instruction\n{instruction}")
     state = brain.read_json(paths.run_state) or {}

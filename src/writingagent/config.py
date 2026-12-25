@@ -105,6 +105,15 @@ class ModelConfig:
         self._default = model
         self._nodes = {}
 
+    def set_fallback(self, model: str) -> None:
+        self._fallback = model
+
+    @classmethod
+    def bundled(cls) -> ModelConfig:
+        """The routing the package ships with."""
+        with open(_BUNDLED / "models.yaml", encoding="utf-8") as f:
+            return cls(yaml.safe_load(f) or {})
+
     def to_dict(self) -> dict:
         return {"default": self._default, "nodes": dict(self._nodes),
                 "temperature": dict(self._temperature), "max_tokens": dict(self._max_tokens),
@@ -232,6 +241,53 @@ class Settings:
     #                                       (plan §21.10; articles; agentic runs only)
 
 
+# ── Presets: the two choices the dashboard shows (plan §27) ───────────────────
+# Each preset only sets existing fields, so settings.yaml, the CLI and the API are unchanged.
+# Every quality level sets the same fields, so switching levels leaves nothing behind.
+QUALITY_PRESETS: dict[str, dict] = {
+    "quick": {"cost_mode": "budget", "deep_research": False, "max_revisions": 2,
+              "divergent_drafts": 2, "table_read_revise": False},   # budget mode tightens these per run
+    "standard": {"cost_mode": "standard", "deep_research": False, "max_revisions": 2,
+                 "divergent_drafts": 2, "table_read_revise": False},
+    "deep": {"cost_mode": "standard", "deep_research": True, "max_revisions": 3,
+             "divergent_drafts": 3, "table_read_revise": True},
+}
+# "auto" follows the topic, or the user's own writing samples once there are any.
+VOICE_PRESETS: dict[str, str] = {
+    "auto": "", "clear": "lucid-explainer", "friendly": "warm-mentor", "expert": "deadpan-technical",
+    "opinion": "contrarian-optimist", "reporter": "investigative-longform",
+    "personal": "confessional-essayist",
+}
+
+
+def preset_fields(quality: str = "", voice: str = "") -> dict:
+    """The settings a quality and/or voice choice stands for ("" or "custom" = leave as saved)."""
+    out: dict = {}
+    if quality and quality != "custom":
+        if quality not in QUALITY_PRESETS:
+            raise ValueError(f"unknown quality '{quality}' (use {', '.join(QUALITY_PRESETS)})")
+        out.update(QUALITY_PRESETS[quality])
+    if voice and voice != "custom":
+        if voice not in VOICE_PRESETS:
+            raise ValueError(f"unknown voice '{voice}' (use {', '.join(VOICE_PRESETS)})")
+        # A pinned register or emotion could override the voice just picked.
+        out.update(persona=VOICE_PRESETS[voice], register="", emotion="")
+    return out
+
+
+def quality_of(s: Settings) -> str:
+    """The quality preset these settings amount to, or "custom"."""
+    return next((name for name, want in QUALITY_PRESETS.items()
+                 if all(getattr(s, k) == v for k, v in want.items())), "custom")
+
+
+def voice_of(s: Settings) -> str:
+    """The voice preset these settings amount to, or "custom"."""
+    if s.register or s.emotion:
+        return "custom"
+    return next((name for name, persona in VOICE_PRESETS.items() if persona == s.persona), "custom")
+
+
 # ── Cost modes (plan §19) ─────────────────────────────────────────────────────
 # The budget profile's pins. All tunable constants live here, not scattered in the
 # orchestrator; "standard" mode never touches any of them.
@@ -325,15 +381,22 @@ def load_config() -> ModelConfig:
         return ModelConfig(yaml.safe_load(f) or {})
 
 
+def _yaml_scalar(v) -> str:
+    """One value as an inline YAML scalar that loads back as the same value: a string is
+    quoted when bare YAML would misread it ("python: a guide", "yes", "#1")."""
+    return yaml.safe_dump(v, allow_unicode=True, default_flow_style=True,
+                          width=float("inf")).removesuffix("\n").removesuffix("\n...")
+
+
 def save_config(cfg: ModelConfig) -> None:
     """Persist model routing back to config/models.yaml (e.g. after a /model change)."""
     data = cfg.to_dict()
     lines = ["# Per-node model routing (OpenRouter slugs). Edit here or via the shell /model command.",
-             f"default: {data['default']}"]
+             f"default: {_yaml_scalar(data['default'])}"]
     if data.get("fallback"):
-        lines.append(f"fallback: {data['fallback']}   # retried once after the primary fails")
+        lines.append(f"fallback: {_yaml_scalar(data['fallback'])}   # retried once after the primary fails")
     lines += ["", "nodes:"]
-    lines += [f"  {k}: {v}" for k, v in data["nodes"].items()]
+    lines += [f"  {k}: {_yaml_scalar(v)}" for k, v in data["nodes"].items()]
     if data["temperature"]:
         lines += ["", "temperature:"]
         lines += [f"  {k}: {v}" for k, v in data["temperature"].items()]
@@ -346,7 +409,8 @@ def save_config(cfg: ModelConfig) -> None:
     if data.get("presence_penalty"):
         lines += ["", "presence_penalty:"]
         lines += [f"  {k}: {v}" for k, v in data["presence_penalty"].items()]
-    _MODELS.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    from . import brain
+    brain.write_text(_MODELS.resolve(), "\n".join(lines))   # atomic; creates config/ if missing
 
 
 def _clamp_settings(s: Settings) -> Settings:
@@ -450,12 +514,26 @@ def resolve_random(settings: Settings) -> Settings:
     return s
 
 
+def _type_ok(value, default) -> bool:
+    """Whether a value read from settings.yaml has its field's type. A wrong-typed one
+    (`num_chapters:` left blank, `min_insight: high`) falls back to the default - the clamps
+    below compare numbers and would otherwise crash startup."""
+    if isinstance(default, bool):
+        return isinstance(value, int)          # bool, or a hand-written 0/1
+    if isinstance(default, (int, float)):
+        return isinstance(value, (int, float)) and not isinstance(value, bool)
+    return isinstance(value, str)
+
+
 def load_settings() -> Settings:
     if _SETTINGS.exists():
         with open(_SETTINGS, encoding="utf-8") as f:
             data = yaml.safe_load(f) or {}
-        valid = {f.name for f in dataclasses.fields(Settings)}
-        return _clamp_settings(Settings(**{k: v for k, v in data.items() if k in valid}))
+        if not isinstance(data, dict):
+            data = {}
+        return _clamp_settings(Settings(**{
+            f.name: data[f.name] for f in dataclasses.fields(Settings)
+            if f.name in data and _type_ok(data[f.name], f.default)}))
     return _clamp_settings(Settings())
 
 
@@ -464,14 +542,8 @@ def save_settings(s: Settings) -> None:
     lines = ["# Engine settings (tunable; see plan.md §15)."]
     for f in dataclasses.fields(s):
         v = getattr(s, f.name)
-        if isinstance(v, bool):
-            sval = str(v).lower()
-        elif isinstance(v, str) and not v:
-            # An empty string must round-trip as an empty string. Writing a bare
-            # `key:` makes YAML load it back as None (e.g. export_dir -> Path("None")),
-            # which silently corrupts the next save into the literal `key: None`.
-            sval = '""'
-        else:
-            sval = v
-        lines.append(f"{f.name}: {sval}")
-    _SETTINGS.write_text("\n".join(lines) + "\n", encoding="utf-8")
+        # An empty string must round-trip as an empty string. Writing a bare `key:` makes
+        # YAML load it back as None (e.g. export_dir -> Path("None")).
+        lines.append(f"{f.name}: " + ('""' if v == "" else _yaml_scalar(v)))
+    from . import brain
+    brain.write_text(_SETTINGS.resolve(), "\n".join(lines))   # atomic; creates config/ if missing

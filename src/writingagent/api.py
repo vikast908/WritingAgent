@@ -373,11 +373,14 @@ class Agent:
             max_revisions=max_revisions, requirements=requirements, author=author,
             autonomous=True, humanize=humanize, project_id=project_id)
         status = project.run(progress=progress)
-        export_path = project.export(export, progress=progress) if export else None
+        # A run can pause (token budget) before there is a manuscript: report the paused
+        # status instead of raising over the missing file.
+        export_path = (project.export(export, progress=progress)
+                       if export and project.manuscript_path.exists() else None)
         return WriteResult(
             project_id=project.id, mode=project.mode,
             manuscript_path=project.manuscript_path, export_path=export_path,
-            export_format=(export or None), word_count=project.word_count(),
+            export_format=(export if export_path else None), word_count=project.word_count(),
             status=status)
 
 
@@ -430,7 +433,8 @@ class Project:
         """
         self._agent._apply_runtime()
         orchestrator.run(self._agent.models, self._agent.user, self.id,
-                         force=force, autonomous=autonomous, log=progress or _noop)
+                         force=force, autonomous=autonomous, log=progress or _noop,
+                         settings=self._agent.settings)
         return self.status()
 
     def status(self) -> Status:

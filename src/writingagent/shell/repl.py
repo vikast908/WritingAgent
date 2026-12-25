@@ -26,28 +26,41 @@ __all__ = [
 ]
 
 
-def _prompt_state(state: dict) -> str:
-    """Return a short Rich-markup suffix for the shell prompt."""
+def _active_state(state: dict) -> tuple[dict, bool]:
+    """(run_state, is_article) of the active project; ({}, False) when there is none."""
     book = state.get("book")
     if not book:
-        return ""
+        return {}, False
     try:
         from ..brain import ArticlePaths, BookPaths
         art = ArticlePaths(book, state["uid"])
         if art.run_state.exists():
-            st = brain.read_json(art.run_state) or {}
-            mode_sfx = f" [{INK}]article[/]"
-        else:
-            st = brain.read_json(BookPaths(book, state["uid"]).run_state) or {}
-            mode_sfx = ""
-        if st.get("pending_review"):
-            return f"{mode_sfx} [bold {ERR}]![/]"
-        if st.get("phase") == "done":
-            return f"{mode_sfx} [{ON_CLR}]✓[/]"
-        return mode_sfx
-    except Exception:
-        pass
-    return ""
+            return brain.read_json(art.run_state) or {}, True
+        return brain.read_json(BookPaths(book, state["uid"]).run_state) or {}, False
+    except Exception:  # noqa: BLE001 - a prompt decoration must never break the prompt
+        return {}, False
+
+
+def _prompt_state(state: dict) -> str:
+    """Return a short Rich-markup suffix for the shell prompt."""
+    st, is_article = _active_state(state)
+    mode_sfx = f" [{INK}]article[/]" if is_article else ""
+    if st.get("pending_review"):
+        return f"{mode_sfx} [bold {ERR}]![/]"
+    if st.get("phase") == "done":
+        return f"{mode_sfx} [{ON_CLR}]✓[/]"
+    return mode_sfx
+
+
+def _prompt_state_plain(state: dict) -> str:
+    """The same suffix as plain text, for the prompt_toolkit prompt."""
+    st, is_article = _active_state(state)
+    if st.get("pending_review"):
+        return " !"
+    if st.get("phase") == "done":
+        return " done"
+    return " [article]" if is_article else ""
+
 
 def run_shell(parser, commands, cfg: ModelConfig, settings: Settings) -> None:
     known_commands: set[str] = set(commands.keys())
@@ -77,20 +90,8 @@ def run_shell(parser, commands, cfg: ModelConfig, settings: Settings) -> None:
         if pt_session:
             # prompt_toolkit renders ANSI - use plain text with a trailing space
             book_part = f" · {book}" if book else ""
-            sfx_plain = ""
-            if book:
-                try:
-                    from ..brain import BookPaths
-                    st = brain.read_json(BookPaths(book, state["uid"]).run_state) or {}
-                    if st.get("pending_review"):
-                        sfx_plain = " !"
-                    elif st.get("phase") == "done":
-                        sfx_plain = " done"
-                    elif st.get("mode") == "article":
-                        sfx_plain = " [article]"
-                except Exception:
-                    pass
-            elif global_mode == "article":
+            sfx_plain = _prompt_state_plain(state)
+            if not book and global_mode == "article":
                 sfx_plain = " [article]"  # no active book - show global mode
             prompt_plain = f"\n{_NIB} {slug}{book_part}{sfx_plain} "
         elif console:

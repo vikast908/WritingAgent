@@ -8,6 +8,7 @@ from .. import brain, ui
 from ..brain import ArticlePaths, BookPaths
 
 __all__ = [
+    "_at_terminal",
     "_console",
     "_project_word_count",
     "_paths_for",
@@ -15,6 +16,26 @@ __all__ = [
     "_spin",
     "_print_diff",
 ]
+
+
+def _at_terminal() -> bool:
+    """Is a person at the keyboard? `isatty()` alone says yes for Windows' empty input
+    (`< NUL`, Task Scheduler), so there the console itself is asked."""
+    if not sys.stdin or not sys.stdin.isatty():
+        return False
+    if sys.platform != "win32":
+        return True
+    try:
+        fd = sys.stdin.fileno()
+    except (OSError, ValueError):   # a stand-in stream: take its word
+        return True
+    import ctypes
+    import msvcrt
+    from ctypes import wintypes
+    mode = wintypes.DWORD()
+    handle = wintypes.HANDLE(msvcrt.get_osfhandle(fd))
+    return bool(ctypes.windll.kernel32.GetConsoleMode(handle, ctypes.byref(mode)))
+
 
 _CONSOLE = None
 _CONSOLE_INIT = False
@@ -78,7 +99,7 @@ def _resolve_book(uid: str, book_id: str | None) -> str:
     if len(projects) == 1:
         return projects[0][0]
     if not projects:
-        sys.exit(f"No projects for user '{uid}'. Create one with `book new`.")
+        sys.exit(f"No projects for user '{uid}'. Create one with `writing-agent new`.")
     ids = ", ".join(p[0] for p in projects)
     sys.exit("Multiple projects - specify --book-id: " + ids)
 

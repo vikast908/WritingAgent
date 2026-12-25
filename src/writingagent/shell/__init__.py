@@ -1,9 +1,8 @@
-"""Interactive REPL/TUI for WRITING AGENT (run `writing-agent` / `python writingagent.py`).
+"""Interactive REPL/TUI for WRITING AGENT (run `writing-agent` / `python -m writingagent`).
 
 Aesthetic: themed (see ui.THEMES; /theme to switch). The default "editorial" theme is
-ink & brass - one warm accent, semantic status colors, a gradient-filled wordmark,
-fleuron section markers, and clean borderless command tables. Alternates: kazama
-(Jin Kazama flame), shakespeare, poe, gatsby.
+marker yellow on near-black - one accent, semantic status colors, a gradient-filled wordmark,
+pilcrow section markers, and clean borderless command tables. Alternates: see ui.THEMES.
 
 Lines starting with `/` are slash commands; recognised book-command words dispatch to the
 one-shot CLI; anything else is routed to the built-in conversational assistant (DeepSeek Flash).

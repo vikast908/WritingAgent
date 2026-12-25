@@ -5,6 +5,7 @@ article._run_article. Shared leaf helpers live in common.py.
 """
 from __future__ import annotations
 
+import dataclasses
 import re
 from concurrent.futures import ThreadPoolExecutor
 
@@ -12,14 +13,13 @@ from .. import brain, compositor, concurrency, fields, humanizer, llm, nodes, re
 from .. import schemas as S
 from .. import skills as skills_mod
 from ..brain import ArticlePaths, BookPaths
-from ..config import ModelConfig, Settings, load_settings
+from ..config import QUALITY_PRESETS, ModelConfig, Settings, load_settings
 from ..store import Store
 from .article import _run_article
 from .common import (
     _BUDGET_PAUSE_MSG,
     _NONFICTION_RE,
     _apply_run_control,
-    _pause_requested,
     _base_run_state,
     _crit_better,
     _deep_docs,
@@ -33,6 +33,7 @@ from .common import (
     _log_run_complete,
     _mark_escalated,
     _merge_fix_notes,
+    _pause_requested,
     _record_author,
     _record_preference,
     _register_sources,
@@ -42,6 +43,7 @@ from .common import (
     _run_learner,
     _save_version,
     _svg_diagram_figure,
+    _with_author_context,
     _with_intake,
     _writer_tool_runner,
     reconcile_unit_images,
@@ -79,15 +81,9 @@ def start_book(
         max_revisions = min(max_revisions, settings.max_revisions)  # the arg bakes into state
     brain.ensure_user(uid)
     _record_author(uid, author)
-    # Standing author context (Memory -> Profile): threaded into the intake so EVERY chapter is
-    # written with the author's background/audience in mind (was byline-only before).
-    _prof = (brain.read_text(brain.user_profile(uid)) or "").strip()
-    _prof = "\n".join(_l for _l in _prof.splitlines() if not _l.strip().lower().startswith("name:")).strip()
-    if _prof:
-        _ac = "AUTHOR CONTEXT (keep in mind throughout - who this is for and by): " + " ".join(_prof.split())
-        intake = (intake.rstrip() + "\n\n" + _ac) if intake else _ac
+    intake = _with_author_context(uid, intake)
     plan = nodes.planner_expand(cfg, _with_intake(abstract, intake), chosen)
-    book_id = book_id_override or brain.slugify(plan.title)
+    book_id = book_id_override or brain.unique_project_id(uid, brain.slugify(plan.title))
     paths = BookPaths(book_id, uid).ensure()
 
     brain.write_json(paths.root / "plan.json", plan.model_dump())
@@ -123,12 +119,15 @@ def start_book(
 
 
 def run(cfg: ModelConfig, uid: str, book_id: str, *, force: bool = False,
-        autonomous: bool | None = None, log=print, ask=None, control=None) -> dict:
+        autonomous: bool | None = None, log=print, ask=None, control=None,
+        settings: Settings | None = None) -> dict:
+    # `settings` overrides the saved settings.yaml for this run (the API's Agent passes its own).
     # Serialize this whole run's use of the module-global usage/run-id/telemetry state and
     # reset+tag it for this run (A-021). Every early return below stays inside the session,
     # so a long-lived host (TUI/web) can't interleave two runs' token accounting.
     from ..config import apply_cost_mode, budget_for_units
-    cfg, settings, cost_notes = apply_cost_mode(cfg, load_settings())
+    saved = settings or _project_settings(uid, book_id)
+    cfg, settings, cost_notes = apply_cost_mode(cfg, saved)
     # Apply the run's (possibly budget-adjusted) cache pin now, so the prompt cache engages
     # for THIS run. In standard mode this re-applies the user's own value (a no-op).
     llm.configure_openrouter_providers(getattr(settings, "openrouter_providers", "") or "")
@@ -144,7 +143,18 @@ def run(cfg: ModelConfig, uid: str, book_id: str, *, force: bool = False,
         log("   [budget] cost mode pinned: " + note)
     with llm.run_session(book_id, budget=budget):
         return _run(cfg, uid, book_id, force=force, autonomous=autonomous,
-                    log=log, ask=ask, control=control)
+                    log=log, ask=ask, control=control, settings=saved)
+
+
+def _project_settings(uid: str, book_id: str) -> Settings:
+    """The saved settings, plus the quality level picked for this one piece (if any), so a
+    paused Quick piece resumes as Quick whichever surface resumes it."""
+    saved = load_settings()
+    state = brain.read_json(ArticlePaths(book_id, uid).run_state) \
+        or brain.read_json(BookPaths(book_id, uid).run_state) or {}
+    if state.get("quality") in QUALITY_PRESETS:
+        return dataclasses.replace(saved, **QUALITY_PRESETS[state["quality"]])
+    return saved
 
 
 def _project_unit_count(uid: str, book_id: str) -> int:
@@ -157,12 +167,13 @@ def _project_unit_count(uid: str, book_id: str) -> int:
 
 
 def _run(cfg: ModelConfig, uid: str, book_id: str, *, force: bool = False,
-         autonomous: bool | None = None, log=print, ask=None, control=None) -> dict:
+         autonomous: bool | None = None, log=print, ask=None, control=None,
+         settings: Settings) -> dict:
     # An explicit autonomous/manual override (from `run --autonomous` or `/auto`)
     # rewrites the project's run_state before this run reads it, so switching to
     # autonomous over an escalated unit clears the pending review and resumes.
     if autonomous is not None:
-        apply_autonomous(uid, book_id, autonomous, load_settings())
+        apply_autonomous(uid, book_id, autonomous, settings)
     # Detect whether this is a book or an article (check articles/ first, then books/)
     art_paths = ArticlePaths(book_id, uid)
     if art_paths.run_state.exists():
@@ -186,11 +197,11 @@ def _run(cfg: ModelConfig, uid: str, book_id: str, *, force: bool = False,
             brain.write_json(paths.run_state, state)
             log("[i] --force: proceeding past the consolidation review.")
         elif state.get("review_kind") == "consolidation":
-            log(f"[!] Consolidation review pending. Resume with: book run --book-id {book_id} --force")
+            log(f"[!] Consolidation review pending. Resume with: run --book-id {book_id} --force")
             return state
         else:
             log(f"[!] Chapter {state['current_chapter']} awaits review. "
-                f"Run: book review --book-id {book_id} --chapter {state['current_chapter']} "
+                f"Run: review --book-id {book_id} --chapter {state['current_chapter']} "
                 f'--instruction "..."')
             return state
 
@@ -408,7 +419,8 @@ def _book_run_ops(cfg, paths, plan, toc, store, prefetch, pool, log, ask, contro
         if (state.get("escalate_on_contradiction") and report.contradictions
                 and not state.get("final_acked")):
             _write_consolidation_review(paths, "final", report)
-            state.update(pending_review=True, review_kind="consolidation")
+            # phase must say "consolidate": that is what makes `run --force` acknowledge it.
+            state.update(pending_review=True, review_kind="consolidation", phase="consolidate")
             brain.write_json(paths.run_state, state)
             log(f"[!] Final consolidation found {len(report.contradictions)} contradiction(s) -> review.")
             return "pause"
@@ -1003,13 +1015,14 @@ _BIBLIO_RE = re.compile(r"bibliograph|reference|works.?cited|sources|further.?re
                         re.IGNORECASE)
 
 
-def _production(cfg, paths, plan, store, *, log) -> None:
+def _production(cfg, paths, plan, store, *, log, force: bool = False) -> None:
     # Resume guard (mirrors _produce_article): if production already completed - manuscript
     # assembled AND front/back-matter generated - and we re-enter after a crash/budget pause
     # before the phase advanced to learn, don't pay to regenerate every component again.
+    # `force` = the user explicitly asked for production, so rebuild.
     fm = list(paths.frontmatter.glob("*.md")) if paths.frontmatter.exists() else []
     bm = list(paths.backmatter.glob("*.md")) if paths.backmatter.exists() else []
-    if brain.read_text(paths.manuscript) and (fm or bm):
+    if not force and brain.read_text(paths.manuscript) and (fm or bm):
         log("   [resume] manuscript already assembled - skipping production")
         return
     sources = brain.read_json(paths.sources_json) or []
@@ -1106,7 +1119,7 @@ def run_production(cfg: ModelConfig, uid: str, book_id: str, *, log=print) -> No
     paths, _, plan, _ = _load(uid, book_id)
     store = Store.open(paths)
     try:
-        _production(cfg, paths, plan, store, log=log)
+        _production(cfg, paths, plan, store, log=log, force=True)
     finally:
         store.close()
 

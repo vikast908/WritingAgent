@@ -459,6 +459,16 @@ MANUSCRIPT_EVAL_SYS = (
     "competent-but-generic work scores 3, not 4."
 )
 
+REVISE_PASSAGE_SYS = (
+    "You revise ONE passage of a finished piece to its author's instruction. You are given the "
+    "section around it for context, the passage, and the instruction. Rules: change only what "
+    "the instruction asks for and keep the rest of the passage as it is; keep every fact, "
+    "number, name, quotation, link and [N] citation marker unless the instruction is about "
+    "them; NEVER add a fact, figure, example or source that is not already in the section or "
+    "the instruction; match the voice of the surrounding text; keep the same Markdown form (a "
+    "paragraph stays a paragraph, a list stays a list). Output only the revised passage."
+)
+
 CHANGE_SUMMARY_SYS = (
     "You compare two versions of the same passage and report the SEMANTIC changes - "
     "meaning, not formatting. Output exactly three short Markdown sections: "
