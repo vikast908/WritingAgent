@@ -233,8 +233,8 @@ def test_delete_requires_confirmation(server):
 def test_delete_in_progress_project(server):
     """Delete works for a non-done (in-progress) project, not only finished ones."""
     from writingagent import orchestrator
-    from writingagent.config import load_config, load_settings
     from writingagent import schemas as S
+    from writingagent.config import load_config, load_settings
     cfg, settings = load_config(), load_settings()
     angle = S.ArticleAngle(title="WIP", angle="a", audience="a", hook="h")
     pid = orchestrator.start_article(cfg, settings, "default", "topic", angle,
@@ -317,3 +317,13 @@ def test_telemetry_records_carry_node(tmp_brain, fake_llm):
     assert getattr(llm._tl_ctx, "node", None) == "critic"
     cfg.model_for("writer")
     assert llm._tl_ctx.node == "writer"
+
+
+def test_dashboard_inline_handlers_keep_their_quotes(server):
+    """A JS string inside onclick="…" must have its quotes escaped: unescaped, the attribute ends
+    at the first one, and opening or deleting a project from the list silently did nothing."""
+    with urllib.request.urlopen(server + "/", timeout=30) as r:
+        page = r.read().decode("utf-8")
+    assert "idJs=esc(JSON.stringify(p.id))" in page
+    assert "onclick=\"go('piece',${idJs})\"" in page
+    assert '<h2>${esc(title)}</h2>' in page   # project titles are model output

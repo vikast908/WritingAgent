@@ -4,6 +4,9 @@ The demo imports gradio lazily (only inside build_ui), so its runtime helpers an
 streaming generate() run here without gradio installed - exactly how the package treats
 its other optional extras."""
 import importlib.util
+import os
+import threading
+import time
 from pathlib import Path
 
 import pytest
@@ -62,3 +65,37 @@ def test_generate_free_preview_runs_pipeline(app):
     assert manuscript.strip()                      # the assembled (placeholder) piece
     assert isinstance(evidence, str) and evidence  # evidence tab has content/explanation
     assert download and str(download).endswith(".md")
+
+
+def test_disconnect_keeps_the_turn_and_clears_the_key(app, monkeypatch):
+    """Closing the page closes the generator while the worker still runs. The next visitor
+    must wait for it, and the pasted key must not outlive the run."""
+    running, release = threading.Event(), threading.Event()
+
+    class SlowAgent:
+        def __init__(self, **_kw):
+            pass
+
+        def create(self, *_a, **_k):
+            return self
+
+        def run(self, progress):
+            progress("working")
+            running.set()
+            release.wait(10)
+            raise RuntimeError("stopped")
+
+    monkeypatch.setattr(app, "Agent", SlowAgent)
+    first = app.generate("topic", "article", 1, "OpenRouter", "sk-visitor-1", True)
+    next(first)
+    assert running.wait(10)
+    first.close()                                   # the visitor disconnects
+    second = list(app.generate("topic", "article", 1, "OpenRouter", "sk-visitor-2", True))
+    assert "already in progress" in second[-1][0]
+    assert os.environ["OPENROUTER_API_KEY"] == "sk-visitor-1"
+    release.set()
+    deadline = time.time() + 10
+    while app._RUN_LOCK.locked() and time.time() < deadline:
+        time.sleep(0.01)
+    assert not app._RUN_LOCK.locked()
+    assert "OPENROUTER_API_KEY" not in os.environ

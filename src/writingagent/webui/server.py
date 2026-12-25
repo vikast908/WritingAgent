@@ -7,6 +7,9 @@ single-page app served from static/index.html.
 Design constraints:
 - **Local, single-user**: binds 127.0.0.1 only; no auth (same trust boundary as the
   TUI on the same machine). Do NOT expose this on a network interface.
+- **Other websites may not change anything**: any site the user has open can reach
+  localhost, so POSTs the browser marks as cross-site are refused (CSRF). User/project
+  ids are validated before they touch a path.
 - **One active run at a time**: llm.run_session serializes runs process-wide anyway,
   so the job manager enforces a single live job and returns 409 for a second.
 - **Never lie about state**: every view reads the on-disk brain (run_state,
@@ -15,7 +18,9 @@ Design constraints:
 """
 from __future__ import annotations
 
+import dataclasses
 import json
+import os
 import re
 import threading
 import time
@@ -24,18 +29,27 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
-from .. import brain, telemetry, ui
+from .. import brain, polish, telemetry, ui
 from ..brain import ArticlePaths, BookPaths
 from ..config import (
+    QUALITY_PRESETS,
+    VOICE_PRESETS,
+    ModelConfig,
     Settings,
     _clamp_settings,
     load_config,
     load_settings,
+    preset_fields,
+    quality_of,
     save_config,
     save_settings,
+    voice_of,
 )
+from . import piece
 
 _STATIC = Path(__file__).parent / "static"
+_SAMPLE = Path(__file__).parent.parent / "resources" / "sample"
+_SAMPLE_ID = "sample-voice-assistant-latency"
 _EVENT_CAP = 5000          # max buffered events per job (a run logs ~hundreds)
 _MAX_RETAINED_JOBS = 20    # cap finished jobs kept in memory (each holds up to _EVENT_CAP events)
 _RECORDS_CAP = 800         # max raw telemetry rows returned per request
@@ -53,19 +67,23 @@ class _Control:
 
 
 class Job:
-    def __init__(self, kind: str, project: str | None):
+    def __init__(self, kind: str, project: str | None, uid: str = ""):
         self.id = uuid.uuid4().hex[:10]
+        self.uid = uid                   # '' = the configured default user
         self.kind = kind
         self.project = project
         self.status = "running"          # running | done | error | paused
         self.error = ""
+        self.deleted = False             # project deleted under this job (see _purge_deleted)
+        self.unwound = False             # the worker thread has really stopped
         self.control = _Control()
         self.events: list[dict] = []
         self.cond = threading.Condition()
 
     def emit(self, event: dict) -> None:
         with self.cond:
-            if len(self.events) < _EVENT_CAP:
+            # The cap drops log noise, never the terminal event clients wait for.
+            if len(self.events) < _EVENT_CAP or event.get("t") == "done":
                 self.events.append(event)
             self.cond.notify_all()
 
@@ -75,12 +93,15 @@ class Job:
 
     def finish(self, status: str, error: str = "") -> None:
         # Idempotent: delete-while-running and the worker's finally both call finish.
-        if self.status != "running":
-            return
-        self.status = status
-        self.error = error
-        self.emit({"t": "done", "status": status, "error": error,
-                   "project": self.project})
+        # Status and event change together, or _events could see "finished" and close the
+        # stream before the done event was appended. (Condition's lock is reentrant.)
+        with self.cond:
+            if self.status != "running":
+                return
+            self.status = status
+            self.error = error
+            self.emit({"t": "done", "status": status, "error": error,
+                       "project": self.project})
 
 
 class JobManager:
@@ -92,21 +113,29 @@ class JobManager:
         with self.lock:
             return next((j for j in self.jobs.values() if j.status == "running"), None)
 
+    def snapshot(self) -> list[Job]:
+        """The jobs as a list, safe to iterate while another request starts one."""
+        with self.lock:
+            return list(self.jobs.values())
+
     def _prune(self) -> None:
         """Cap retained finished jobs so a long-lived dashboard doesn't accumulate thousands
         of buffered event dicts (and an ever-growing /api/state payload). Running jobs are
         always kept; the oldest finished jobs beyond the cap are dropped. Caller holds the lock."""
-        finished = [jid for jid, j in self.jobs.items() if j.status != "running"]
+        finished = [jid for jid, j in self.jobs.items() if j.unwound]
         for jid in finished[:max(0, len(finished) - _MAX_RETAINED_JOBS)]:  # dict is insertion-ordered
             del self.jobs[jid]
 
-    def start(self, kind: str, project: str | None, body) -> Job:
+    def start(self, kind: str, project: str | None, body, uid: str = "") -> Job:
         """Run `body(job)` on a daemon thread. Raises RuntimeError if a job is live."""
         with self.lock:
             if any(j.status == "running" for j in self.jobs.values()):
                 raise RuntimeError("a job is already running - one run at a time")
+            # Wait out a deleted run: its cleanup must not hit a new project of the same name.
+            if any(j.deleted and not j.unwound for j in self.jobs.values()):
+                raise RuntimeError("the deleted run is still stopping - try again in a moment")
             self._prune()
-            job = Job(kind, project)
+            job = Job(kind, project, uid)
             self.jobs[job.id] = job
 
         def _run():
@@ -115,6 +144,9 @@ class JobManager:
                 job.finish("paused" if job.control.pause else "done")
             except Exception as e:  # noqa: BLE001 - surface, never kill the server
                 job.finish("error", f"{type(e).__name__}: {e}")
+            if job.deleted:
+                _purge_deleted(job)
+            job.unwound = True
         threading.Thread(target=_run, name=f"webui-{kind}", daemon=True).start()
         return job
 
@@ -122,9 +154,52 @@ class JobManager:
 _jobs = JobManager()
 
 
+def _purge_deleted(job: Job) -> None:
+    """A run can only stop between steps, so one whose project was deleted may write files
+    back while unwinding. Remove what it left once the worker is finished."""
+    from .. import orchestrator
+    try:
+        orchestrator.delete_book(job.uid or _uid(), job.project or "")
+    except Exception:  # noqa: BLE001 - usually nothing was written back
+        pass
+
+
 # ── Engine helpers ─────────────────────────────────────────────────────────────
 def _uid() -> str:
     return load_settings().default_user
+
+
+def _req_user(params: dict) -> str:
+    """The request's user id (default: the configured one), refusing anything that could
+    address a path outside the brain dir."""
+    uid = params.get("user") or _uid()
+    if not brain.is_safe_id(uid):
+        raise ValueError("invalid user id")
+    return uid
+
+
+def _req_project(params: dict) -> str:
+    pid = params.get("project") or ""
+    if not brain.is_safe_id(pid):
+        raise ValueError("invalid project id")
+    return pid
+
+
+def _agent(uid: str, **overrides):
+    """An api.Agent on the settings saved right now. WRITINGAGENT_PROVIDER outranks the
+    saved provider, as in the CLI."""
+    from .. import api
+    if os.getenv("WRITINGAGENT_PROVIDER"):
+        overrides["provider"] = os.environ["WRITINGAGENT_PROVIDER"]
+    return api.Agent(user=uid, **overrides)
+
+
+def _run_config(uid: str):
+    """(cfg, settings) as saved right now, applied to the LLM layer - so a provider, timeout
+    or fallback changed in Settings takes effect on the next job, not the next restart."""
+    agent = _agent(uid)
+    agent._apply_runtime()
+    return agent.models, agent.settings
 
 
 def _paths(uid: str, pid: str):
@@ -152,15 +227,18 @@ def _project_overview(uid: str) -> list[dict]:
         is_article = ptype == "article"
         cur, tot = (("current_section", "num_sections") if is_article
                     else ("current_chapter", "num_chapters"))
-        ms = brain.read_text(_paths(uid, pid).manuscript) or ""
+        paths = _paths(uid, pid)
+        ms = brain.read_text(paths.manuscript) or ""
         out.append({
-            "id": pid, "title": _title(_paths(uid, pid).root),
+            "id": pid, "title": _title(paths.root),
             "mode": ptype, "phase": st.get("phase", "?"),
             "unit": st.get(cur), "total_units": st.get(tot),
             "committed": st.get("committed", 0),
             "pending_review": bool(st.get("pending_review")),
             "agentic": st.get("controller") == "agentic",
-            "words": len(ms.split()) if ms else 0,
+            "words": polish.prose_word_count(ms) if ms else 0,
+            "sample": bool(st.get("sample")),
+            "updated": paths.run_state.stat().st_mtime if paths.run_state.exists() else 0,
         })
     return out
 
@@ -183,6 +261,25 @@ def _options() -> dict:
         "agentic_policies": ["default", "llm", "trace"],
         "diagram_engines": ["auto", "d2", "builtin"],
         "providers": list(providers.names()),
+    }
+
+
+def _setup(s: Settings) -> dict:
+    """Whether a real run could start now, and what the first-run screen offers if not."""
+    from .. import providers
+    from ..shell.branding import _FIRST_RUN_CHOICES, SIGNUP_URLS, _active_provider, _provider_needs_key
+    s = dataclasses.replace(s, provider=os.getenv("WRITINGAGENT_PROVIDER") or s.provider)
+    active = _active_provider(s)
+    return {
+        "ready": not _provider_needs_key(s),
+        "demo": bool(os.getenv("WRITINGAGENT_FAKE")),
+        "provider": active.id if active else s.provider,
+        "provider_name": active.name if active else s.provider,
+        "home": str(brain.HOME),
+        "hosts": [{"id": p.id, "name": p.name, "note": p.notes, "url": SIGNUP_URLS.get(p.id, ""),
+                   "has_key": bool(providers.api_key_for(p)), "pick": p.id in _FIRST_RUN_CHOICES}
+                  for p in providers._PROVIDERS
+                  if p.key_env and not p.local and p.id not in ("custom", "bedrock", "azure")],
     }
 
 
@@ -245,7 +342,6 @@ def _themes() -> dict:
 
 
 def _settings_payload(s: Settings) -> list[dict]:
-    import dataclasses
     out = []
     for f in dataclasses.fields(s):
         v = getattr(s, f.name)
@@ -257,7 +353,6 @@ def _settings_payload(s: Settings) -> list[dict]:
 
 
 def _apply_setting(field: str, value) -> Settings:
-    import dataclasses
     s = load_settings()
     valid = {f.name: f for f in dataclasses.fields(Settings)}
     if field not in valid:
@@ -279,6 +374,111 @@ def _apply_setting(field: str, value) -> Settings:
     s = _clamp_settings(s)
     save_settings(s)
     return s
+
+
+def _apply_preset(quality: str, voice: str) -> Settings:
+    """Make a quality and/or voice choice the default for new pieces."""
+    fields = preset_fields(quality, voice)
+    if not fields:
+        raise ValueError("choose a quality or a voice")
+    s = load_settings()
+    for name, value in fields.items():
+        setattr(s, name, value)
+    save_settings(s)
+    return s
+
+
+def _models_offered(pid: str) -> list[str]:
+    """The model names a host lists for this key. Free: no tokens. Raises if the key is refused."""
+    from openai import OpenAI
+
+    from .. import providers
+    p = providers.REGISTRY[providers.resolve(pid)]
+    key = providers.api_key_for(p)
+    headers = dict(getattr(p, "headers", ()) or ())
+    if p.id == "anthropic":      # its /models route wants its own headers, not a bearer token
+        headers |= {"x-api-key": key or "", "anthropic-version": "2023-06-01"}
+    client = OpenAI(base_url=providers.base_url_for(p), api_key=key or "not-needed",
+                    default_headers=headers or None, timeout=15, max_retries=1)
+    if p.id == "openrouter":     # lists its models to anyone, so ask about the key itself
+        client.get("/key", cast_to=object)
+    return [m.id.removeprefix("models/") for m in client.models.list().data]
+
+
+def _connect(body: dict) -> dict:
+    """First-run setup: save a host's key, check it, and make that host the one that writes.
+
+    The bundled model names are OpenRouter's. Any other host needs one of its own, so the reply
+    lists what the host offers (`choose`) until the request names a `model`."""
+    from .. import providers
+    from ..shell.branding import _write_env_key
+    p = providers.REGISTRY.get(providers.resolve(body.get("provider") or ""))
+    if p is None or not p.key_env:
+        raise ValueError("unknown model host")
+    key = "".join((body.get("key") or "").split())
+    before = os.environ.get(p.key_env[0])
+    if key:
+        os.environ[p.key_env[0]] = key           # live for the check, saved only if it passes
+    elif not providers.api_key_for(p):
+        raise ValueError(f"paste your {p.name} key first")
+    model = (body.get("model") or "").strip()
+    offered, listed = [], True
+    try:
+        offered = _models_offered(p.id)
+    except Exception as e:  # noqa: BLE001 - tell a refused key from a host that can't list models
+        status = getattr(e, "status_code", None)
+        if status not in (404, 405, 501):
+            if key:
+                os.environ.pop(p.key_env[0], None)
+                if before is not None:
+                    os.environ[p.key_env[0]] = before
+            raise ValueError(f"{p.name} refused that key. Check it and try again."
+                             if status in (400, 401, 403) else
+                             f"couldn't reach {p.name}: {str(e)[:160]}") from e
+        listed = False
+    persisted = bool(_write_env_key(p.key_env[0], key)) if key else True
+
+    cfg = load_config()
+    if model:
+        cfg.set_all(model)
+        cfg.set_fallback("")                     # the old fallback belongs to the old host
+        save_config(cfg)
+    elif p.id == "openrouter":                   # the bundled names are OpenRouter's own
+        if listed and cfg.default not in offered:
+            save_config(ModelConfig.bundled())
+    elif not listed or cfg.default not in offered:
+        return {"ok": True, "choose": sorted(offered), "provider": p.id, "persisted": persisted}
+    _apply_setting("provider", p.id)
+    from .. import llm
+    llm.configure_provider(p.id)
+    return {"ok": True, "choose": None, "provider": p.id, "persisted": persisted}
+
+
+def _add_sample(uid: str) -> str:
+    """Put the bundled example article in the library as an ordinary, deletable piece."""
+    import shutil
+    paths = ArticlePaths(_SAMPLE_ID, uid)
+    if paths.run_state.exists():
+        return _SAMPLE_ID
+    ms = (_SAMPLE / "manuscript.md").read_text(encoding="utf-8")
+    header, sections, _refs = piece._article_parts(ms)
+    title = re.search(r"(?m)^# (.+)$", header).group(1)
+    claim = re.search(r"(?m)^> (.+)$", (_SAMPLE / "evidence_report.md").read_text(encoding="utf-8"))
+    paths.ensure()
+    shutil.copytree(_SAMPLE, paths.root, dirs_exist_ok=True)
+    brain.write_json(paths.outline_json, {
+        "title": title, "angle": re.search(r"(?m)^\*(.+)\*$", header).group(1),
+        "target_word_count": len(ms.split()),
+        "sections": [{"number": n, "heading": s.split("\n", 1)[0].removeprefix("## "), "purpose": "",
+                      "include_code": "```" in s, "include_image": "](images/" in s}
+                     for n, s in enumerate(sections, 1)]})
+    if claim:
+        brain.write_json(paths.root / "thesis.json", {"claim": claim.group(1)})
+    brain.write_json(paths.run_state, {
+        "uid": uid, "article_id": _SAMPLE_ID, "mode": "article", "phase": "done", "sample": True,
+        "num_sections": len(sections), "committed": len(sections), "current_section": len(sections) + 1,
+        "pending_review": False, "autonomous": True})
+    return _SAMPLE_ID
 
 
 # Artifact whitelist: name -> relative path under the project root. promo/* and
@@ -315,9 +515,8 @@ def _artifact_path(root: Path, name: str) -> Path | None:
 
 def _artifact_list(root: Path) -> list[str]:
     have = [k for k, rel in _ARTIFACTS.items() if (root / rel).exists()]
-    promo = root / "promo"
-    if promo.exists():
-        have += [f"promo/{p.name}" for p in sorted(promo.glob("*.md"))]
+    for sub in ("promo", "restyled"):
+        have += [f"{sub}/{p.name}" for p in sorted((root / sub).glob("*.md"))]
     return have
 
 
@@ -346,7 +545,9 @@ def _evals(uid: str, pid: str) -> dict:
     p = _paths(uid, pid)
     state = brain.read_json(p.run_state) or {}
     per_attempt = []
-    for f in sorted(p.root.glob("eval_*.json")):
+    # articles: eval_*.json in the root; books: eval/chNN.json
+    files = p.eval.glob("ch*.json") if isinstance(p, BookPaths) else p.root.glob("eval_*.json")
+    for f in sorted(files):
         d = brain.read_json(f)
         if d:
             per_attempt.append(d)
@@ -458,7 +659,7 @@ def _finish_piece(job: Job, cfg, settings, uid: str, pid: str, log) -> None:
     from .. import orchestrator
     st = orchestrator.status(uid, pid)
     if st.get("phase") != "done":
-        log(f"run paused ({st.get('phase')}) - resume from Projects when ready")
+        log(f"run paused ({st.get('phase')}) - resume it from the Library when ready")
         return
     if getattr(settings, "auto_promote", True):
         try:
@@ -480,14 +681,16 @@ def _job_start(job: Job, payload: dict) -> None:
     uid = payload.get("user") or _uid()
     mode = payload.get("mode") or load_settings().mode
     log = _job_log(job, uid)
-    # Per-piece overrides from the Studio form (voice + SEO keyword) - applied to THIS run's
-    # settings only, so a specific piece can differ from the global defaults. Whitelisted.
+    # Per-piece choices - applied to THIS run's settings only, so a specific piece can differ
+    # from the global defaults. Whitelisted.
     _PIECE = {"register", "field", "citation_style", "persona", "emotion", "seo_keyword"}
     overrides = {k: v for k, v in (payload.get("overrides") or {}).items()
                  if k in _PIECE and isinstance(v, str) and v.strip()}
     if overrides:
         log("overrides for this piece: " + ", ".join(f"{k}={v}" for k, v in overrides.items()))
-    agent = api.Agent(user=uid, **overrides)
+    quality = payload.get("quality") or ""
+    overrides = {**preset_fields(quality, payload.get("voice") or ""), **overrides}
+    agent = _agent(uid, **overrides)
     raw = payload.get("approach") or {}
     schema = S.ArticleAngle if mode == "article" else S.Direction
     approach = api.Approach(index=1, title=raw.get("title", ""),
@@ -499,11 +702,14 @@ def _job_start(job: Job, payload: dict) -> None:
         units=int(payload["units"]) if payload.get("units") else None,
         requirements=(payload.get("intake") or "").strip() or None,
         author=(payload.get("author") or "").strip() or None,
-        autonomous=True)
+        autonomous=not payload.get("ask"))
+    if quality in QUALITY_PRESETS:       # so a resume, from anywhere, keeps this piece's level
+        run_state = _paths(uid, project.id).run_state
+        brain.write_json(run_state, {**(brain.read_json(run_state) or {}), "quality": quality})
     job.project = project.id
     job.emit({"t": "project", "project": project.id})
     log(f"project '{project.id}' created - running...")
-    cfg, settings = load_config(), load_settings()
+    cfg, settings = _run_config(uid)
     orchestrator.run(cfg, uid, project.id, log=log, control=job.control)
     _finish_piece(job, cfg, settings, uid, project.id, log)
 
@@ -511,12 +717,23 @@ def _job_start(job: Job, payload: dict) -> None:
 def _job_resume(job: Job, payload: dict) -> None:
     from .. import orchestrator
     uid = payload.get("user") or _uid()
-    pid = job.project
+    pid = job.project or ""
     log = _job_log(job, uid)
-    cfg, settings = load_config(), load_settings()
+    cfg, settings = _run_config(uid)
     orchestrator.run(cfg, uid, pid, log=log, control=job.control,
                      force=bool(payload.get("force")))
     _finish_piece(job, cfg, settings, uid, pid, log)
+
+
+def _job_approve(job: Job, payload: dict) -> None:
+    """Take a part that was waiting for the author as it is, then carry on writing."""
+    from .. import orchestrator
+    uid = payload.get("user") or _uid()
+    cfg, _settings = _run_config(uid)
+    log = _job_log(job, uid)
+    if orchestrator.approve_escalation(cfg, uid, job.project, log=log) is None:
+        raise ValueError("nothing is waiting for a decision")
+    _job_resume(job, payload)
 
 
 def _job_action(job: Job, payload: dict) -> None:
@@ -524,9 +741,9 @@ def _job_action(job: Job, payload: dict) -> None:
     evidence/tableread/export/polish."""
     from .. import orchestrator
     uid = payload.get("user") or _uid()
-    pid, action = job.project, payload.get("action")
+    pid, action = job.project or "", payload.get("action")
     log = _job_log(job, uid)
-    cfg, settings = load_config(), load_settings()
+    cfg, settings = _run_config(uid)
     if action == "evaluate":
         r = orchestrator.evaluate_project(cfg, uid, pid, log=log)
         job.emit({"t": "result", "scores": r["scores"], "metrics": r["metrics"],
@@ -543,22 +760,32 @@ def _job_action(job: Job, payload: dict) -> None:
         orchestrator.run_table_read(cfg, uid, pid,
                                     persona=payload.get("persona"), log=log)
     elif action == "restyle":
+        voice = preset_fields(voice=payload.get("voice") or "")
         out = orchestrator.build_restyle(cfg, uid, pid, register=payload.get("register", ""),
-                                         persona=payload.get("persona", ""),
+                                         persona=voice.get("persona") or payload.get("persona", ""),
                                          emotion=payload.get("emotion", ""), log=log)
-        job.emit({"t": "result", "path": str(out) if out else ""})
+        if not out:   # the rewrite lost too much text (or never came back): nothing was saved
+            raise RuntimeError("The rewrite came back incomplete, so it was not saved. Try again.")
+        job.emit({"t": "result", "path": str(out)})
+    elif action == "revise":
+        n = int(payload.get("unit") or 0)
+        orchestrator.snapshot_unit(uid, pid, n)
+        orchestrator.revise_unit(cfg, uid, pid, n, (payload.get("instruction") or "").strip(), log=log)
     elif action == "polish":
         orchestrator.repolish_manuscript(uid, pid, settings, log=log)
     elif action == "export":
         fmt = payload.get("format", "md")
-        fn = {"pdf": "export_pdf", "epub": "export_epub", "html": "export_html",
-              "docx": "export_docx", "txt": "export_txt", "md": "export_md"}.get(fmt)
-        if not fn:
-            raise ValueError(f"unknown export format '{fmt}'")
-        out = getattr(orchestrator, fn)(uid, pid, log=log)
+        out = _export(uid, pid, fmt, log=log)
         job.emit({"t": "result", "path": str(out)})
     else:
         raise ValueError(f"unknown action '{action}'")
+
+
+def _export(uid: str, pid: str, fmt: str, log=lambda *_a: None):
+    from .. import orchestrator
+    if fmt not in brain.EXPORT_DELIVERABLE_BY_FORMAT:
+        raise ValueError(f"unknown export format '{fmt}'")
+    return getattr(orchestrator, f"export_{fmt}")(uid, pid, log=log)
 
 
 # ── HTTP layer ─────────────────────────────────────────────────────────────────
@@ -591,6 +818,15 @@ class Handler(BaseHTTPRequestHandler):
         except ValueError:
             return {}
 
+    def _cross_site(self) -> bool:
+        """Whether a browser says another website sent this request.
+
+        Uses the browser's own verdict rather than comparing Host and Origin, which would
+        refuse a dashboard reached through a reverse proxy. Clients that don't send the
+        header (curl, scripts, older browsers) are let through.
+        """
+        return self.headers.get("Sec-Fetch-Site") in ("cross-site", "same-site")
+
     # -- GET --------------------------------------------------------------------
     def do_GET(self):  # noqa: N802 - http.server API
         u = urlparse(self.path)
@@ -605,19 +841,26 @@ class Handler(BaseHTTPRequestHandler):
                 return self._state()
             if route == "/api/project":
                 return self._project(q)
+            if route == "/api/piece":
+                return self._json(piece.view(_req_user(q), _req_project(q)))
+            if route == "/api/history":
+                return self._json({"versions": piece.history(_req_user(q), _req_project(q))})
+            if route == "/api/image":
+                return self._image(q)
+            if route == "/api/download":
+                return self._download(q)
             if route == "/api/artifact":
                 return self._artifact(q)
             if route == "/api/trace":
-                return self._json({"records": _trace_records(
-                    q.get("user") or _uid(), q.get("project", ""))})
+                return self._json({"records": _trace_records(_req_user(q), _req_project(q))})
             if route == "/api/rejected":
                 return self._rejected(q)
             if route == "/api/evals":
-                return self._json(_evals(q.get("user") or _uid(), q.get("project", "")))
+                return self._json(_evals(_req_user(q), _req_project(q)))
             if route == "/api/telemetry":
                 return self._telemetry(q)
             if route == "/api/memory":
-                return self._json(_memory(q.get("user") or _uid()))
+                return self._json(_memory(_req_user(q)))
             if route == "/api/keys":
                 return self._json(_keys_payload())
             if route == "/api/share":
@@ -627,6 +870,10 @@ class Handler(BaseHTTPRequestHandler):
             return self._err("not found", 404)
         except BrokenPipeError:
             pass
+        except ValueError as e:         # a rejected id
+            self._err(str(e), 400)
+        except FileNotFoundError as e:
+            self._err(str(e), 404)
         except Exception as e:  # noqa: BLE001 - one bad request must not kill the server
             try:
                 self._err(f"{type(e).__name__}: {e}", 500)
@@ -657,14 +904,38 @@ class Handler(BaseHTTPRequestHandler):
             return self._err("forbidden", 403)
         if not p.is_file() or p.suffix not in self._STATIC_TYPES:
             return self._err("not found", 404)
+        # Assets are content-stable for a session; fonts especially benefit from caching.
+        self._file(p, self._STATIC_TYPES[p.suffix], {"Cache-Control": "public, max-age=86400"})
+
+    def _file(self, p: Path, ctype: str, headers: dict) -> None:
         data = p.read_bytes()
         self.send_response(200)
-        self.send_header("Content-Type", self._STATIC_TYPES[p.suffix])
+        self.send_header("Content-Type", ctype)
         self.send_header("Content-Length", str(len(data)))
-        # Assets are content-stable for a session; fonts especially benefit from caching.
-        self.send_header("Cache-Control", "public, max-age=86400")
+        for k, v in headers.items():
+            self.send_header(k, v)
         self.end_headers()
         self.wfile.write(data)
+
+    def _image(self, q: dict) -> None:
+        """One of the piece's own figures. The sandbox keeps an SVG opened directly from
+        running script on this origin."""
+        p = piece.image_path(_paths(_req_user(q), _req_project(q)).root, q.get("src", ""))
+        if not p:
+            return self._err("no such figure", 404)
+        import mimetypes
+        self._file(p, mimetypes.guess_type(p.name)[0] or "application/octet-stream",
+                   {"Cache-Control": "no-store", "Content-Security-Policy": "sandbox; default-src 'none'; style-src 'unsafe-inline'"})
+
+    def _download(self, q: dict) -> None:
+        """The file the last export wrote."""
+        uid, pid, fmt = _req_user(q), _req_project(q), q.get("format", "")
+        name = brain.EXPORT_DELIVERABLE_BY_FORMAT.get(fmt)
+        p = brain.resolve_export_dir(uid, pid) / name if name else None
+        if not p or not p.is_file():
+            return self._err("export it first", 404)
+        self._file(p, "application/octet-stream",
+                   {"Cache-Control": "no-store", "Content-Disposition": f'attachment; filename="{pid}.{fmt}"'})
 
     def _state(self) -> None:
         s = load_settings()
@@ -676,18 +947,23 @@ class Handler(BaseHTTPRequestHandler):
             "themes": _themes(),
             "options": _options(),
             "settings": _settings_payload(s),
+            "setup": _setup(s),
+            "quality": quality_of(s),
+            "voice": voice_of(s),
+            "voices": list(VOICE_PRESETS),
+            "samples": len(brain.list_voice(s.default_user)),
             "models": {"default": cfg.default, "fallback": cfg.fallback,
                        "nodes": cfg.to_dict()["nodes"]},
             "projects": _project_overview(s.default_user),
             "active_job": ({"id": active.id, "kind": active.kind,
                             "project": active.project} if active else None),
             "jobs": [{"id": j.id, "kind": j.kind, "project": j.project,
-                      "status": j.status} for j in _jobs.jobs.values()],
+                      "status": j.status} for j in _jobs.snapshot()],
         })
 
     def _project(self, q: dict) -> None:
         from .. import orchestrator
-        uid, pid = q.get("user") or _uid(), q.get("project", "")
+        uid, pid = _req_user(q), _req_project(q)
         p = _paths(uid, pid)
         if not p.run_state.exists() and not (p.root / "plan.json").exists():
             return self._err(f"no project '{pid}'", 404)
@@ -702,7 +978,7 @@ class Handler(BaseHTTPRequestHandler):
         })
 
     def _artifact(self, q: dict) -> None:
-        uid, pid = q.get("user") or _uid(), q.get("project", "")
+        uid, pid = _req_user(q), _req_project(q)
         path = _artifact_path(_paths(uid, pid).root, q.get("name", ""))
         if not path:
             return self._err("unknown artifact", 404)
@@ -722,13 +998,10 @@ class Handler(BaseHTTPRequestHandler):
         """Platform-ready copy of the finished piece. medium/substack: a self-contained HTML
         body (images + diagrams inlined) to paste into a draft with formatting intact. x: the
         promo X-thread as plain text (needs a Promote pass first)."""
-        uid, pid = q.get("user") or _uid(), q.get("project", "")
+        uid, pid = _req_user(q), _req_project(q)
         target = (q.get("target") or "medium").lower()
         p = _paths(uid, pid)
-        title = pid
-        src = getattr(p, "outline_json", None) or getattr(p, "book_plan", None)
-        if src is not None and src.exists():
-            title = (brain.read_json(src) or {}).get("title") or pid
+        title = _title(p.root) or pid
         if target == "x":
             xt = brain.read_text(p.root / "promo" / "x-thread.md") or ""
             if not xt.strip():
@@ -746,7 +1019,7 @@ class Handler(BaseHTTPRequestHandler):
         """Dropped/unused artifacts for review (plan §26): recorded rejects (unused images)
         plus the draft-variant snapshots under versions/ that weren't the committed final."""
         from ..orchestrator.common import read_rejected
-        uid, pid = q.get("user") or _uid(), q.get("project", "")
+        uid, pid = _req_user(q), _req_project(q)
         p = _paths(uid, pid)
         versions = []
         vdir = p.root / "versions"
@@ -808,24 +1081,41 @@ class Handler(BaseHTTPRequestHandler):
     # -- POST -------------------------------------------------------------------
     def do_POST(self):  # noqa: N802 - http.server API
         route = urlparse(self.path).path
-        body = self._body()
+        body = self._body()                       # always drained, or keep-alive breaks
+        if self._cross_site():
+            return self._err("forbidden", 403)
         try:
+            if route == "/api/preset":
+                s = _apply_preset(body.get("quality", ""), body.get("voice", ""))
+                return self._json({"ok": True, "settings": _settings_payload(s),
+                                   "quality": quality_of(s), "voice": voice_of(s)})
+            if route == "/api/connect":
+                return self._json(_connect(body))
+            if route == "/api/sample":
+                return self._json({"project": _add_sample(_req_user(body))})
+            if route == "/api/passage":
+                return self._passage(body)
+            if route == "/api/export":
+                return self._json({"path": str(_export(_req_user(body), _req_project(body),
+                                                       body.get("format", "")))})
             if route == "/api/plan":
                 return self._plan(body)
             if route == "/api/start":
+                preset_fields(body.get("quality") or "", body.get("voice") or "")   # refuse a typo now
                 return self._start_job("start", None, _job_start, body)
             if route == "/api/resume":
-                return self._start_job("run", body.get("project"), _job_resume, body)
+                return self._start_job("run", _req_project(body), _job_resume, body)
             if route == "/api/action":
                 return self._start_job(body.get("action", "action"),
-                                       body.get("project"), _job_action, body)
+                                       _req_project(body), _job_action, body)
             if route == "/api/pause":
                 return self._pause(body)
             if route == "/api/review":
                 return self._review(body)
             if route == "/api/settings":
                 s = _apply_setting(body.get("field", ""), body.get("value"))
-                return self._json({"ok": True, "settings": _settings_payload(s)})
+                return self._json({"ok": True, "settings": _settings_payload(s),
+                                   "quality": quality_of(s), "voice": voice_of(s)})
             if route == "/api/models":
                 return self._models(body)
             if route == "/api/setkey":
@@ -835,8 +1125,10 @@ class Handler(BaseHTTPRequestHandler):
             if route == "/api/delete":
                 return self._delete(body)
             if route == "/api/memory":
-                return self._json(_memory_op(body.get("user") or _uid(), body))
+                return self._json(_memory_op(_req_user(body), body))
             return self._err("not found", 404)
+        except FileNotFoundError as e:  # e.g. a review for a project that doesn't exist
+            self._err(str(e), 404)
         except RuntimeError as e:       # job already running
             self._err(str(e), 409)
         except ValueError as e:         # a bad/rejected request (e.g. memory validation)
@@ -845,8 +1137,7 @@ class Handler(BaseHTTPRequestHandler):
             self._err(f"{type(e).__name__}: {e}", 500)
 
     def _plan(self, body: dict) -> None:
-        from .. import api
-        agent = api.Agent(user=body.get("user") or _uid())
+        agent = _agent(_req_user(body))
         approaches = agent.plan(body.get("topic", ""),
                                 mode=body.get("mode") or None)
         self._json({"approaches": [
@@ -855,7 +1146,7 @@ class Handler(BaseHTTPRequestHandler):
              "raw": a.raw.model_dump()} for a in approaches]})
 
     def _start_job(self, kind: str, project: str | None, fn, body: dict) -> None:
-        job = _jobs.start(kind, project, lambda j: fn(j, body))
+        job = _jobs.start(kind, project, lambda j: fn(j, body), uid=_req_user(body))
         self._json({"job": job.id, "kind": kind, "project": project})
 
     def _pause(self, body: dict) -> None:
@@ -870,11 +1161,39 @@ class Handler(BaseHTTPRequestHandler):
         job.log("[i] pause requested — finishing the current step, then stopping (resumable)")
         self._json({"ok": True})
 
-    def _review(self, body: dict) -> None:
+    def _passage(self, body: dict) -> None:
+        """Edit in place: `suggest` a rewrite (writes nothing), `apply` one, or `restore` a draft."""
         from .. import orchestrator
+        uid, pid, op = _req_user(body), _req_project(body), body.get("op")
+        if _jobs.active():                       # a run may be writing the same files
+            raise RuntimeError("something is being written - wait for it to finish or pause it")
+        if op == "suggest":
+            cfg, _settings = _run_config(uid)
+            return self._json(orchestrator.suggest_passage(
+                cfg, uid, pid, int(body.get("unit") or 0), body.get("before") or "",
+                body.get("instruction") or ""))
+        if op == "apply":
+            orchestrator.apply_passage(uid, pid, int(body.get("unit") or 0),
+                                       body.get("before") or "", body.get("after") or "")
+        elif op == "restore":
+            orchestrator.restore_version(uid, pid, body.get("version") or "")
+        else:
+            raise ValueError(f"unknown passage op: {op}")
+        self._json({"ok": True})
+
+    def _review(self, body: dict) -> None:
+        """Answer a part that is waiting for the author. `approve` takes it as it is; an
+        instruction sends it back. With `resume` the writing carries on straight away."""
+        from .. import orchestrator
+        if body.get("approve"):
+            return self._start_job("run", _req_project(body), _job_approve, body)
+        if body.get("resume") and _jobs.active():   # don't record an answer we can't act on
+            raise RuntimeError("a job is already running - one run at a time")
         orchestrator.record_instruction(
-            body.get("user") or _uid(), body.get("project", ""),
+            _req_user(body), _req_project(body),
             int(body.get("unit", 0)), body.get("instruction", ""))
+        if body.get("resume"):
+            return self._start_job("run", _req_project(body), _job_resume, body)
         self._json({"ok": True})
 
     def _models(self, body: dict) -> None:
@@ -928,8 +1247,6 @@ class Handler(BaseHTTPRequestHandler):
                     return self._json({"ok": False, "detail": "no key set"})
                 res = images.fetch_source(pid, "landscape", 1)
                 return self._json({"ok": True, "detail": f"reached it - {len(res)} image(s)"})
-            from openai import OpenAI
-
             from .. import providers
             p = providers.REGISTRY.get(providers.resolve(pid))
             if p is None:
@@ -937,9 +1254,7 @@ class Handler(BaseHTTPRequestHandler):
             key = providers.api_key_for(p)
             if key is None and not p.local:
                 return self._json({"ok": False, "detail": "no key set"})
-            client = OpenAI(base_url=providers.base_url_for(p), api_key=key or "not-needed",
-                            default_headers=dict(getattr(p, "headers", {})) or None, timeout=15)
-            client.models.list()   # 401 on a bad key; otherwise fine and free (no tokens)
+            _models_offered(p.id)   # 401 on a bad key; otherwise fine and free (no tokens)
             return self._json({"ok": True, "detail": "key accepted"})
         except Exception as e:  # noqa: BLE001 - a failed probe is a result, not a 500
             msg = str(e)
@@ -957,10 +1272,12 @@ class Handler(BaseHTTPRequestHandler):
         pid = body.get("project", "")
         if body.get("confirm") != pid:
             return self._err("confirm must equal the project id")
+        uid = _req_user(body)
         # Stop any in-flight job for this project (ongoing runs).
-        for job in list(_jobs.jobs.values()):
+        for job in _jobs.snapshot():
             if job.status == "running" and job.project == pid:
                 job.control.pause = True
+                job.deleted = True
                 try:
                     job.log("[i] project deleted — stopping run")
                 except Exception:  # noqa: BLE001
@@ -970,7 +1287,7 @@ class Handler(BaseHTTPRequestHandler):
                 if job.status == "running":
                     job.finish("error", "project deleted")
         try:
-            orchestrator.delete_book(body.get("user") or _uid(), pid)
+            orchestrator.delete_book(uid, pid)
         except FileNotFoundError:
             return self._err(f"no project '{pid}'", 404)
         except PermissionError as e:
@@ -981,7 +1298,7 @@ class Handler(BaseHTTPRequestHandler):
 
 
 def _load_env() -> None:
-    """Load API keys from the agent home's .env (and a dev-checkout .env in the CWD) into the
+    """Load API keys from the agent home's .env (and a dev checkout's own .env) into the
     process — the same thing the CLI does — so the dashboard picks up keys written by the Keys
     tab / setkey even when it's launched directly (not via the console script), and after a
     restart. No override: an already-set environment variable wins."""
@@ -989,7 +1306,7 @@ def _load_env() -> None:
         from dotenv import load_dotenv
     except ImportError:
         return
-    load_dotenv()                       # nearest .env from the CWD (dev checkouts)
+    load_dotenv()                       # nearest .env above this package (dev checkouts)
     load_dotenv(brain.HOME / ".env")    # the agent home (written by setkey); no override
 
 
