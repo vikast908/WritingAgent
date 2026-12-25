@@ -73,9 +73,7 @@ def configure_runtime(real_run: bool, provider: str, api_key: str) -> str:
     """
     # Wipe any key/provider a prior run installed - never let a stale key persist (e.g. a
     # real run followed by a free preview must not leave the real key in the process env).
-    for spec in PROVIDERS.values():
-        os.environ.pop(spec["env"], None)
-    os.environ.pop("WRITINGAGENT_PROVIDER", None)
+    _clear_keys()
     if not real_run:
         os.environ["WRITINGAGENT_FAKE"] = "1"
         return ""
@@ -91,12 +89,21 @@ def configure_runtime(real_run: bool, provider: str, api_key: str) -> str:
     return spec["id"]
 
 
+def _clear_keys() -> None:
+    """Drop every provider key/selection a run installed in the process env."""
+    for spec in PROVIDERS.values():
+        os.environ.pop(spec["env"], None)
+    os.environ.pop("WRITINGAGENT_PROVIDER", None)
+
+
 def generate(topic: str, mode: str, units: int, provider: str, api_key: str, real_run: bool):
     """Drive one run, streaming (log, manuscript, evidence_report, download_path).
 
     A generator so the UI can show progress live. Serialized by `_RUN_LOCK`: only one run
     executes at a time, so concurrent visitors can't clobber each other's process-global
-    key/provider (a cross-visitor key/billing leak).
+    key/provider (a cross-visitor key/billing leak). The worker thread releases the lock, not
+    this generator: a visitor who disconnects closes the generator while the run is still
+    going, and the next visitor must keep waiting until it has really stopped.
     """
     topic = (topic or "").strip()
     if not topic:
@@ -107,17 +114,10 @@ def generate(topic: str, mode: str, units: int, provider: str, api_key: str, rea
         yield "⏳ Another run is already in progress - please wait a moment and retry.", "", "", None
         return
     try:
-        yield from _run(topic, mode, units, provider, api_key, real_run)
-    finally:
-        _RUN_LOCK.release()
-
-
-def _run(topic: str, mode: str, units: int, provider: str, api_key: str, real_run: bool):
-    """The actual run + live stream (holds `_RUN_LOCK` for its whole duration via `generate`)."""
-    units = max(1, min(int(units or 4), MAX_UNITS))
-    try:
+        units = max(1, min(int(units or 4), MAX_UNITS))
         provider_id = configure_runtime(real_run, provider, api_key)
     except ValueError as exc:
+        _RUN_LOCK.release()
         yield f"⚠️ {exc}", "", "", None
         return
 
@@ -140,6 +140,8 @@ def _run(topic: str, mode: str, units: int, provider: str, api_key: str, real_ru
             out["error"] = exc
             out["trace"] = traceback.format_exc()
         finally:
+            _clear_keys()   # the key lives only as long as the run it was pasted for
+            _RUN_LOCK.release()
             log_q.put(done)
 
     threading.Thread(target=worker, daemon=True).start()
@@ -187,7 +189,13 @@ def build_ui():
     importable/testable without the optional dependency)."""
     import gradio as gr
 
-    with gr.Blocks(title="Writing Agent", theme=gr.themes.Soft()) as demo:
+    # The product's look (docs/design.md): ink on cool white, marker yellow for the main action.
+    theme = gr.themes.Soft(primary_hue="yellow", neutral_hue="slate").set(
+        button_primary_background_fill="#ffe32e", button_primary_background_fill_hover="#f7d300",
+        button_primary_text_color="#17191d",
+        button_primary_background_fill_dark="#ffe32e", button_primary_background_fill_hover_dark="#fff08a",
+        button_primary_text_color_dark="#17191d")
+    with gr.Blocks(title="Writing Agent", theme=theme) as demo:
         gr.Markdown(INTRO)
         with gr.Row():
             with gr.Column(scale=2):
