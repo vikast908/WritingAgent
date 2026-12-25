@@ -1,12 +1,12 @@
 ---
-version: "3.0.0"
+version: "4.0.0"
 schemaVersion: "1.0.0"
-name: Editorial Design System
+name: Highlighter Design System
 status: stable
 description: >
-  A portable, cross-domain design system: editorial and literary, ink on warm
-  paper, manuscript red for interaction, a real serif worth reading, and flat,
-  type-led composition. This manifest is normative; prose below explains it.
+  A portable, cross-domain design system: black ink on cool white and one marker
+  yellow that means "look here". Quiet, type-led composition on soft tiles.
+  This manifest is normative; prose below explains it.
 tokenContract:
   root: tokens
   layers: [primitive, semantic, component]
@@ -17,36 +17,30 @@ tokens:
   primitive:
     color:
       transparent: "transparent"
-      ink-950: "#17171a"
-      ink-800: "#3a3a3d"
-      paper-50: "#faf8f4"
-      paper-100: "#f2ede4"
+      ink-950: "#17191d"
       white: "#ffffff"
-      field-light: "#fffdfa"
-      night-950: "#121211"
-      night-900: "#1c1b19"
-      night-850: "#211f1c"
-      paper-dark: "#f3efe6"
-      red-700: "#a3341f"
-      red-800: "#872a19"
-      red-300: "#d9b9b0"
-      red-dark-400: "#d8664c"
-      red-dark-300: "#e0724f"
-      brass-600: "#b0812f"
-      brass-dark-400: "#cda24e"
-      green-700: "#2f7d5a"
-      green-dark-400: "#5aa07f"
-      orange-700: "#a85f1e"
-      orange-dark-400: "#d08a3a"
-      error-600: "#c23b2b"
-      error-800: "#9e2a1d"
-      error-dark-400: "#e0604e"
-      teal-700: "#3f6f78"
-      teal-dark-400: "#5a97a2"
-      purple-600: "#7a6fa6"
+      wall-100: "#e9ebee"
+      wall-950: "#0a0b0d"
+      sheet-950: "#16181c"
+      surface-900: "#1d2025"
+      snow-100: "#f0f2f5"
+      mark-400: "#ffe32e"
+      mark-500: "#f7d300"
+      mark-200: "#fff08a"
+      slate-600: "#5b6675"
+      slate-dark-400: "#9aa6b5"
+      green-700: "#1b7a4b"
+      green-dark-400: "#4cc38a"
+      orange-700: "#9a5b00"
+      orange-dark-400: "#f0a34a"
+      red-700: "#c2281d"
+      red-800: "#9c1d14"
+      red-dark-400: "#ff7a6b"
+      red-dark-300: "#ff9c90"
+      blue-700: "#2f6690"
+      blue-dark-400: "#7fb4dd"
+      purple-600: "#6f5fa8"
       purple-dark-300: "#a896d8"
-      gold-700: "#8a6c00"
-      gold-dark-300: "#e0bc45"
     space:
       "0": "0px"
       half: "2px"
@@ -62,10 +56,10 @@ tokens:
       "16": "64px"
     radius:
       none: "0px"
-      xs: "2px"
-      sm: "3px"
-      md: "4px"
-      lg: "6px"
+      xs: "9px"
+      sm: "10px"
+      md: "16px"
+      lg: "20px"
       full: "9999px"
     size:
       border-width: "1px"
@@ -78,19 +72,17 @@ tokens:
       icon-default: "14px"
       icon-stroke: "1.5px"
       status-dot: "7px"
-      sidebar: "216px"
+      sidebar: "224px"
       page-inset: "32px"
       content-max: "1100px"
       reading-measure: "66ch"
-    number:
-      drop-cap-lines: 3
     glyph:
       brand: "¶"
       loader: "▍"
     duration:
-      fast: "120ms"
-      base: "180ms"
-      slow: "300ms"
+      fast: "140ms"
+      base: "240ms"
+      slow: "420ms"
       toast: "6000ms"
       toast-error: "10000ms"
       caret: "1.05s"
@@ -100,72 +92,76 @@ tokens:
       lg: "1128px"
       xl: "1440px"
     font:
-      serif: "Fraunces, 'Iowan Old Style', Charter, Georgia, 'Times New Roman', serif"
-      sans: "-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, system-ui, sans-serif"
+      display: "'Bricolage Grotesque', 'Segoe UI', system-ui, sans-serif"
+      sans: "'Atkinson Hyperlegible Next', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, system-ui, sans-serif"
       mono: "'JetBrains Mono', 'Cascadia Code', 'SF Mono', ui-monospace, Menlo, Consolas, monospace"
   semantic:
     color:
-      ink: { light: "{tokens.primitive.color.ink-950}", dark: "{tokens.primitive.color.paper-dark}" }
-      ink-soft: { light: "{tokens.primitive.color.ink-800}", dark: "#d0cbc2" }
-      paper: { light: "{tokens.primitive.color.paper-50}", dark: "{tokens.primitive.color.night-950}" }
-      paper-sunken: { light: "{tokens.primitive.color.paper-100}", dark: "{tokens.primitive.color.night-900}" }
-      surface: { light: "{tokens.primitive.color.white}", dark: "{tokens.primitive.color.night-900}" }
-      surface-raised: { light: "{tokens.primitive.color.white}", dark: "{tokens.primitive.color.night-850}" }
-      field: { light: "{tokens.primitive.color.field-light}", dark: "{tokens.primitive.color.night-850}" }
-      accent: { light: "{tokens.primitive.color.red-700}", dark: "{tokens.primitive.color.red-dark-400}" }
-      accent-hover: { light: "{tokens.primitive.color.red-800}", dark: "{tokens.primitive.color.red-dark-300}" }
-      accent-disabled: { light: "{tokens.primitive.color.red-300}", dark: "#6b4037" }
-      on-accent: { light: "{tokens.primitive.color.paper-50}", dark: "{tokens.primitive.color.night-950}" }
-      brass: { light: "{tokens.primitive.color.brass-600}", dark: "{tokens.primitive.color.brass-dark-400}" }
-      text-primary: { light: "#252527", dark: "{tokens.primitive.color.paper-dark}" }
-      text-secondary: { light: "#575657", dark: "#b7b2aa" }
-      text-tertiary: { light: "#6b6a6a", dark: "#8a8780" }
-      text-quaternary: { light: "#adabaa", dark: "#5f5b56" }
-      hairline: { light: "#e8e6e3", dark: "#302e2b" }
-      border: { light: "#958680", dark: "#796d68" }
-      border-strong: { light: "#82736d", dark: "#8a7c75" }
-      focus-ring: { light: "{tokens.primitive.color.red-700}", dark: "{tokens.primitive.color.red-dark-400}" }
-      stroke-hair: { light: "#f3f1ed", dark: "#2a2825" }
+      ink: { light: "{tokens.primitive.color.ink-950}", dark: "{tokens.primitive.color.snow-100}" }
+      ink-soft: { light: "#4a4c4f", dark: "#c0c2c5" }
+      paper: { light: "{tokens.primitive.color.white}", dark: "{tokens.primitive.color.sheet-950}" }
+      wall: { light: "{tokens.primitive.color.wall-100}", dark: "{tokens.primitive.color.wall-950}" }
+      tile: { light: "#f4f5f6", dark: "#212327" }
+      paper-sunken: { light: "{tokens.primitive.color.wall-100}", dark: "{tokens.primitive.color.wall-950}" }
+      surface: { light: "{tokens.primitive.color.white}", dark: "{tokens.primitive.color.surface-900}" }
+      surface-raised: { light: "{tokens.primitive.color.white}", dark: "{tokens.primitive.color.surface-900}" }
+      field: { light: "{tokens.primitive.color.white}", dark: "{tokens.primitive.color.surface-900}" }
+      mark: { light: "{tokens.primitive.color.mark-400}", dark: "{tokens.primitive.color.mark-400}" }
+      mark-hover: { light: "{tokens.primitive.color.mark-500}", dark: "{tokens.primitive.color.mark-200}" }
+      mark-stroke: { light: "#fff092", dark: "#3e3b1f" }
+      mark-disabled: { light: "#fff2a1", dark: "#7f7324" }
+      on-mark: { light: "{tokens.primitive.color.ink-950}", dark: "{tokens.primitive.color.ink-950}" }
+      accent: { light: "{tokens.primitive.color.ink-950}", dark: "{tokens.primitive.color.mark-400}" }
+      accent-hover: { light: "#000000", dark: "{tokens.primitive.color.mark-200}" }
+      secondary: { light: "{tokens.primitive.color.slate-600}", dark: "{tokens.primitive.color.slate-dark-400}" }
+      text-primary: { light: "{tokens.primitive.color.ink-950}", dark: "{tokens.primitive.color.snow-100}" }
+      text-secondary: { light: "#4a4c4f", dark: "#c0c2c5" }
+      text-tertiary: { light: "#66676a", dark: "#a6a8ab" }
+      text-quaternary: { light: "#a7a8a9", dark: "#696b6e" }
+      hairline: { light: "#eaeaeb", dark: "#2a2c30" }
+      border: { light: "#82868d", dark: "#747982" }
+      border-strong: { light: "{tokens.primitive.color.slate-600}", dark: "{tokens.primitive.color.slate-dark-400}" }
+      focus-ring: { light: "{tokens.primitive.color.ink-950}", dark: "{tokens.primitive.color.mark-400}" }
+      stroke-hair: { light: "#f3f4f4", dark: "#212327" }
       success: { light: "{tokens.primitive.color.green-700}", dark: "{tokens.primitive.color.green-dark-400}" }
       warning: { light: "{tokens.primitive.color.orange-700}", dark: "{tokens.primitive.color.orange-dark-400}" }
-      error: { light: "{tokens.primitive.color.error-600}", dark: "{tokens.primitive.color.error-dark-400}" }
-      error-strong: { light: "{tokens.primitive.color.error-800}", dark: "#f07562" }
-      info: { light: "{tokens.primitive.color.teal-700}", dark: "{tokens.primitive.color.teal-dark-400}" }
-      on-error: { light: "{tokens.primitive.color.paper-50}", dark: "{tokens.primitive.color.night-950}" }
-      selection: { light: "#e7cdc5", dark: "#452c24" }
+      error: { light: "{tokens.primitive.color.red-700}", dark: "{tokens.primitive.color.red-dark-400}" }
+      error-strong: { light: "{tokens.primitive.color.red-800}", dark: "{tokens.primitive.color.red-dark-300}" }
+      info: { light: "{tokens.primitive.color.blue-700}", dark: "{tokens.primitive.color.blue-dark-400}" }
+      on-error: { light: "{tokens.primitive.color.white}", dark: "{tokens.primitive.color.ink-950}" }
+      selection: { light: "{tokens.primitive.color.mark-400}", dark: "{tokens.primitive.color.mark-400}" }
       scrim: { light: "rgba(0,0,0,0.32)", dark: "rgba(0,0,0,0.50)" }
-      fill-primary: { light: "#eeddd6", dark: "#362620" }
-      fill-secondary: { light: "#f1e4df", dark: "#2f221e" }
-      fill-tertiary: { light: "#f4eae5", dark: "#29201d" }
-      fill-quaternary: { light: "#f6eee9", dark: "#251f1c" }
-      fill-quinary: { light: "#f7f2ee", dark: "#221d1b" }
-      fill-info: { light: "#e4e8e5", dark: "#232a29" }
-      fill-success: { light: "#e2e9e2", dark: "#232b25" }
-      fill-warning: { light: "#f0e6da", dark: "#32281d" }
-      fill-error: { light: "#f3e1dc", dark: "#34231f" }
-      cat-1: { light: "{tokens.primitive.color.red-700}", dark: "{tokens.primitive.color.red-dark-400}" }
-      cat-2: { light: "{tokens.primitive.color.teal-700}", dark: "{tokens.primitive.color.teal-dark-400}" }
-      cat-3: { light: "{tokens.primitive.color.brass-600}", dark: "{tokens.primitive.color.brass-dark-400}" }
+      fill-primary: { light: "#fff092", dark: "#3e3b1f" }
+      fill-secondary: { light: "#e5e6e6", dark: "#2e3034" }
+      fill-tertiary: { light: "#eceded", dark: "#27292d" }
+      fill-quaternary: { light: "#f1f1f1", dark: "#232529" }
+      fill-quinary: { light: "#f6f6f6", dark: "#1f2125" }
+      fill-info: { light: "#e6edf2", dark: "#232b33" }
+      fill-success: { light: "#e4efe9", dark: "#1c2d29" }
+      fill-warning: { light: "#f3ebe0", dark: "#302922" }
+      fill-error: { light: "#f8e5e4", dark: "#322425" }
+      cat-1: { light: "{tokens.primitive.color.ink-950}", dark: "{tokens.primitive.color.mark-400}" }
+      cat-2: { light: "{tokens.primitive.color.blue-700}", dark: "{tokens.primitive.color.blue-dark-400}" }
+      cat-3: { light: "{tokens.primitive.color.orange-700}", dark: "{tokens.primitive.color.orange-dark-400}" }
       cat-4: { light: "{tokens.primitive.color.green-700}", dark: "{tokens.primitive.color.green-dark-400}" }
       cat-5: { light: "{tokens.primitive.color.purple-600}", dark: "{tokens.primitive.color.purple-dark-300}" }
-      cat-6: { light: "{tokens.primitive.color.gold-700}", dark: "{tokens.primitive.color.gold-dark-300}" }
+      cat-6: { light: "{tokens.primitive.color.red-700}", dark: "{tokens.primitive.color.red-dark-400}" }
     typography:
-      display: { fontFamily: "{tokens.primitive.font.serif}", fontSize: "4rem", fontWeight: 340, opticalSize: 144, lineHeight: 0.94, letterSpacing: "-0.01em" }
-      h1: { fontFamily: "{tokens.primitive.font.serif}", fontSize: "2.5rem", fontWeight: 380, opticalSize: 72, lineHeight: 1.05 }
-      h2: { fontFamily: "{tokens.primitive.font.serif}", fontSize: "1.75rem", fontWeight: 420, opticalSize: 48, lineHeight: 1.12 }
-      h3: { fontFamily: "{tokens.primitive.font.serif}", fontSize: "1.25rem", fontWeight: 540, opticalSize: 24, lineHeight: 1.25 }
+      display: { fontFamily: "{tokens.primitive.font.display}", fontSize: "4rem", fontWeight: 720, lineHeight: 1.02, letterSpacing: "-0.035em" }
+      h1: { fontFamily: "{tokens.primitive.font.display}", fontSize: "2.5rem", fontWeight: 720, lineHeight: 1.08, letterSpacing: "-0.035em" }
+      h2: { fontFamily: "{tokens.primitive.font.display}", fontSize: "1.75rem", fontWeight: 680, lineHeight: 1.15, letterSpacing: "-0.022em" }
+      h3: { fontFamily: "{tokens.primitive.font.display}", fontSize: "1.25rem", fontWeight: 680, lineHeight: 1.25, letterSpacing: "-0.022em" }
       h4: { fontFamily: "{tokens.primitive.font.sans}", fontSize: "1rem", fontWeight: 650, lineHeight: 1.35 }
-      body-read: { fontFamily: "{tokens.primitive.font.serif}", fontSize: "1.0625rem", fontWeight: 400, opticalSize: 18, lineHeight: 1.62, measure: "{tokens.primitive.size.reading-measure}" }
-      drop-cap: { fontFamily: "{tokens.primitive.font.serif}", fontWeight: 420, opticalSize: 144, lineHeight: 0.82 }
+      body-read: { fontFamily: "{tokens.primitive.font.sans}", fontSize: "1.0625rem", fontWeight: 400, lineHeight: 1.62, measure: "{tokens.primitive.size.reading-measure}" }
       ui-sans: { fontFamily: "{tokens.primitive.font.sans}", fontSize: "0.875rem", lineHeight: 1.5 }
       ui-sans-compact: { fontFamily: "{tokens.primitive.font.sans}", fontSize: "0.8125rem", lineHeight: 1.5 }
       ui-mono: { fontFamily: "{tokens.primitive.font.mono}", fontSize: "0.8125rem", lineHeight: 1.5 }
       label-caps: { fontFamily: "{tokens.primitive.font.sans}", fontSize: "0.75rem", fontWeight: 600, letterSpacing: "0.12em", textTransform: uppercase }
       kbd: { fontFamily: "{tokens.primitive.font.sans}", fontSize: "0.75rem", fontWeight: 600, lineHeight: 1 }
-      print-body: { fontFamily: "{tokens.primitive.font.serif}", fontSize: "11pt", lineHeight: 1.5, measure: "60–72 characters" }
-      chapter-number: { fontFamily: "{tokens.primitive.font.serif}", fontWeight: 300, opticalSize: 144 }
+      print-body: { fontFamily: "{tokens.primitive.font.sans}", fontSize: "11pt", lineHeight: 1.5, measure: "60–72 characters" }
+      chapter-number: { fontFamily: "{tokens.primitive.font.display}", fontWeight: 720 }
       folio: { fontFamily: "{tokens.primitive.font.sans}", fontSize: "9pt", letterSpacing: "0.08em" }
-      footnote: { fontFamily: "{tokens.primitive.font.serif}", fontSize: "8.5pt", lineHeight: 1.35 }
+      footnote: { fontFamily: "{tokens.primitive.font.sans}", fontSize: "8.5pt", lineHeight: 1.35 }
     radius:
       none: "{tokens.primitive.radius.none}"
       xs: "{tokens.primitive.radius.xs}"
@@ -210,11 +206,11 @@ tokens:
       focusOffset: "{tokens.primitive.size.focus-offset}"
       loadingAccessibleName: preserve-action-and-append-progress
     button-primary:
-      default: { background: "{tokens.semantic.color.accent}", text: "{tokens.semantic.color.on-accent}", radius: "{tokens.semantic.radius.sm}", minHeight: "{tokens.primitive.size.control-height}", paddingBlock: "{tokens.primitive.space.2}", paddingInline: "{tokens.primitive.space.5}" }
-      hover: { background: "{tokens.semantic.color.accent-hover}" }
-      active: { background: "{tokens.semantic.color.accent-hover}" }
+      default: { background: "{tokens.semantic.color.mark}", text: "{tokens.semantic.color.on-mark}", radius: "{tokens.semantic.radius.sm}", minHeight: "{tokens.primitive.size.control-height}", paddingBlock: "{tokens.primitive.space.2}", paddingInline: "{tokens.primitive.space.5}" }
+      hover: { background: "{tokens.semantic.color.mark-hover}" }
+      active: { background: "{tokens.semantic.color.mark-hover}" }
       focus: { ring: "{tokens.primitive.size.focus-width} {tokens.semantic.color.focus-ring}", offset: "{tokens.primitive.size.focus-offset}" }
-      disabled: { background: "{tokens.semantic.color.accent-disabled}", text: "{tokens.semantic.color.text-quaternary}" }
+      disabled: { background: "{tokens.semantic.color.mark-disabled}", text: "{tokens.semantic.color.text-quaternary}" }
       loading: { visual: "{tokens.component.loader-caret.glyph}", accessibleName: preserve-action-and-append-progress }
     button-secondary: { default: "{tokens.semantic.color.fill-quaternary}", hover: "{tokens.semantic.color.fill-tertiary}", active: "{tokens.semantic.color.fill-primary}", text: "{tokens.semantic.color.accent}", base: "{tokens.component.button-base}" }
     button-ghost: { default: "{tokens.primitive.color.transparent}", hover: "{tokens.semantic.color.fill-tertiary}", active: "{tokens.semantic.color.fill-primary}", text: "{tokens.semantic.color.accent}", base: "{tokens.component.button-base}" }
@@ -229,41 +225,43 @@ tokens:
       read-only: { background: "{tokens.semantic.color.paper-sunken}", text: "{tokens.semantic.color.text-primary}", border: "{tokens.primitive.size.border-width} {tokens.semantic.color.hairline}" }
     select-native: { visual: "{tokens.component.input}", semantics: native-select }
     select-rich: { trigger: "{tokens.component.input}", menu: "{tokens.component.popover}", semantics: aria-combobox-listbox }
-    segmented-control: { background: "{tokens.semantic.color.fill-quaternary}", hover: "{tokens.semantic.color.fill-tertiary}", selectedBackground: "{tokens.semantic.color.fill-primary}", selectedText: "{tokens.semantic.color.accent}", selectedMarker: "{tokens.semantic.color.accent}", focus: "{tokens.semantic.color.focus-ring}", disabledText: "{tokens.semantic.color.text-quaternary}", radius: "{tokens.semantic.radius.sm}" }
-    switch: { on: "{tokens.semantic.color.accent}", off: "{tokens.semantic.color.border}", focus: "{tokens.semantic.color.focus-ring}", disabled: "{tokens.semantic.color.text-quaternary}", radius: "{tokens.semantic.radius.full}" }
+    segmented-control: { background: "{tokens.semantic.color.fill-quaternary}", hover: "{tokens.semantic.color.fill-tertiary}", selectedBackground: "{tokens.semantic.color.surface-raised}", selectedText: "{tokens.semantic.color.ink}", selectedMarker: "raised-thumb", focus: "{tokens.semantic.color.focus-ring}", disabledText: "{tokens.semantic.color.text-quaternary}", radius: "{tokens.semantic.radius.sm}" }
+    switch: { on: "{tokens.semantic.color.mark}", off: "{tokens.semantic.color.border}", focus: "{tokens.semantic.color.focus-ring}", disabled: "{tokens.semantic.color.text-quaternary}", radius: "{tokens.semantic.radius.full}" }
     search-field: { background: "{tokens.primitive.color.transparent}", underline: "{tokens.semantic.color.hairline}", focusUnderline: "{tokens.semantic.color.focus-ring}", typography: "{tokens.semantic.typography.ui-sans}" }
-    card: { background: "{tokens.semantic.color.surface}", edge: "{tokens.semantic.color.hairline}", radius: "{tokens.semantic.radius.none}" }
+    card: { background: "{tokens.semantic.color.tile}", edge: "{tokens.primitive.color.transparent}", radius: "{tokens.semantic.radius.md}" }
+    page-sheet: { background: "{tokens.semantic.color.paper}", wall: "{tokens.semantic.color.wall}", shadow: "{tokens.semantic.elevation.shadow-page}", radius: "{tokens.semantic.radius.lg}" }
     overlay: { background: "{tokens.semantic.color.surface-raised}", shadow: "{tokens.semantic.elevation.shadow-page}", edge: "{tokens.semantic.color.stroke-hair}", radius: "{tokens.semantic.radius.lg}", scrim: "{tokens.semantic.color.scrim}" }
     popover: { background: "{tokens.semantic.color.surface-raised}", shadow: "{tokens.semantic.elevation.shadow-page}", edge: "{tokens.semantic.color.stroke-hair}", radius: "{tokens.semantic.radius.lg}" }
-    tooltip: { background: "{tokens.semantic.color.ink}", text: "{tokens.semantic.color.paper}", shadow: "{tokens.semantic.elevation.shadow-page}", edge: "{tokens.semantic.color.stroke-hair}", radius: "{tokens.semantic.radius.sm}", typography: "{tokens.semantic.typography.ui-sans}" }
-    toast: { background: "{tokens.semantic.color.surface-raised}", shadow: "{tokens.semantic.elevation.shadow-page}", edge: "{tokens.semantic.color.stroke-hair}", radius: "{tokens.semantic.radius.lg}", timeout: "{tokens.primitive.duration.toast}", errorTimeout: "{tokens.primitive.duration.toast-error}" }
+    tooltip: { background: "{tokens.semantic.color.ink}", text: "{tokens.semantic.color.paper}", shadow: "none", edge: "{tokens.primitive.color.transparent}", radius: "{tokens.semantic.radius.xs}", typography: "{tokens.semantic.typography.ui-sans}" }
+    toast: { background: "{tokens.semantic.color.ink}", text: "{tokens.semantic.color.paper}", shadow: "{tokens.semantic.elevation.shadow-page}", edge: "{tokens.semantic.color.stroke-hair}", radius: "{tokens.semantic.radius.lg}", timeout: "{tokens.primitive.duration.toast}", errorTimeout: "{tokens.primitive.duration.toast-error}" }
     banner-info: { background: "{tokens.semantic.color.fill-info}", icon: "{tokens.semantic.color.info}", text: "{tokens.semantic.color.text-primary}" }
     banner-success: { background: "{tokens.semantic.color.fill-success}", icon: "{tokens.semantic.color.success}", text: "{tokens.semantic.color.text-primary}" }
     banner-warning: { background: "{tokens.semantic.color.fill-warning}", icon: "{tokens.semantic.color.warning}", text: "{tokens.semantic.color.text-primary}" }
     banner-error: { background: "{tokens.semantic.color.fill-error}", icon: "{tokens.semantic.color.error}", text: "{tokens.semantic.color.text-primary}" }
     badge: { background: "{tokens.semantic.color.fill-quaternary}", text: "{tokens.semantic.color.accent}", radius: "{tokens.semantic.radius.full}", typography: "{tokens.semantic.typography.label-caps}" }
     status-dot: { size: "{tokens.primitive.size.status-dot}", radius: "{tokens.semantic.radius.full}" }
-    chip: { background: "{tokens.semantic.color.fill-quinary}", text: "{tokens.semantic.color.text-secondary}", radius: "{tokens.semantic.radius.xs}", typography: "{tokens.semantic.typography.ui-mono}" }
-    progress: { track: "{tokens.semantic.color.fill-tertiary}", fill: "{tokens.semantic.color.accent}", indeterminateGlyph: "{tokens.primitive.glyph.loader}" }
+    chip: { background: "{tokens.semantic.color.fill-quinary}", text: "{tokens.semantic.color.text-secondary}", radius: "{tokens.semantic.radius.full}", typography: "{tokens.semantic.typography.ui-sans-compact}" }
+    progress: { track: "{tokens.semantic.color.fill-tertiary}", fill: "{tokens.semantic.color.ink}", active: "{tokens.semantic.color.mark}", indeterminateGlyph: "{tokens.primitive.glyph.loader}" }
+    citation: { background: "{tokens.semantic.color.fill-primary}", text: "{tokens.semantic.color.ink}", radius: "{tokens.semantic.radius.xs}" }
+    headline-mark: { background: "{tokens.semantic.color.mark}", text: "{tokens.semantic.color.on-mark}" }
     skeleton: { background: "{tokens.semantic.color.fill-tertiary}", edge: "{tokens.semantic.color.hairline}" }
-    brand-mark: { glyph: "{tokens.primitive.glyph.brand}", tile: "{tokens.primitive.color.ink-950}", glyphColor: "{tokens.primitive.color.paper-50}", radius: "{tokens.semantic.radius.full}" }
-    favicon: { glyph: "{tokens.primitive.glyph.brand}", tile: "{tokens.primitive.color.ink-950}", glyphColor: "{tokens.primitive.color.paper-50}", radius: "{tokens.semantic.radius.xs}" }
+    brand-mark: { glyph: "{tokens.primitive.glyph.brand}", tile: "{tokens.primitive.color.mark-400}", glyphColor: "{tokens.primitive.color.ink-950}", radius: "{tokens.semantic.radius.xs}" }
+    favicon: { glyph: "{tokens.primitive.glyph.brand}", tile: "{tokens.primitive.color.mark-400}", glyphColor: "{tokens.primitive.color.ink-950}", radius: "{tokens.semantic.radius.xs}" }
     loader-caret: { glyph: "{tokens.primitive.glyph.loader}", color: "{tokens.semantic.color.accent}", animation: "{tokens.semantic.motion.caret}" }
-    reading-view: { typography: "{tokens.semantic.typography.body-read}", measure: "{tokens.semantic.layout.reading-measure}", dropCapTypography: "{tokens.semantic.typography.drop-cap}", dropCapLines: "{tokens.primitive.number.drop-cap-lines}" }
+    reading-view: { typography: "{tokens.semantic.typography.body-read}", measure: "{tokens.semantic.layout.reading-measure}" }
 ---
 
 ## Overview
 
-This is an **editorial, type-led design system** - ink on warm paper, one
-interaction accent (the editor's *manuscript red*), a real serif worth reading, flat and
-borderless. It is written to be **reused across domains**: web/desktop software,
-terminal apps (TUI/CLI), **print & long-form (books, PDF/EPUB)**, and demos.
-Where the system needs a concrete example, **Writing Agent** is the reference
-implementation (Appendix A) - but the core below is portable.
+This is the **Highlighter** system: **black ink on cool white, and one marker
+yellow that means "look here"**. It marks what is selected, what is cited and
+what to press. Everything else is ink, white and grey. It is written to be
+**reused across domains**: web and desktop software, terminal apps, print and
+long-form, and demos. **Writing Agent** is the reference implementation
+(Appendix A); the core below is portable.
 
-**Voice.** A tireless, exacting editor: precise without being cold, literary
-without being precious. Interfaces should feel like a **well-set page** - the
-kind of thing worth reading - not a dashboard bolted onto a screen.
+**Voice.** A careful editor with a highlighter: exact, plain, and quick to show
+you the line that matters.
 
 **Normative boundary.** The YAML manifest is the normative token source. Sections
 from Overview through Adopting this system define normative design and behavior.
@@ -272,16 +270,15 @@ the token wins and the prose must be corrected in the same change.
 
 **Principles.**
 
-1. **Type is the interface.** A serif carries reading and display; UI sans and
-   mono play support. Prose respects an optimal *measure* (~66ch). Nothing
-   competes with the text.
-2. **Ink and one accent.** Ink is the base for text and the brand mark. Exactly
-   one chromatic accent - **manuscript red `#a3341f`** - drives interaction,
-   links, and marks. Brass is a rare warm counterpoint; everything else is paper
-   and hairlines.
-3. **Flat, not boxed.** No card-in-card. Group with whitespace and a single
-   hairline. Content surfaces are **square** (page-like); only controls and
-   overlays carry a small radius.
+1. **Type is the interface.** A sans with character carries titles, a highly
+   legible sans carries reading and controls, mono carries figures. Prose
+   respects an optimal *measure* (~66ch). Nothing competes with the text.
+2. **Ink and one marker.** Ink does the reading and the linking. The marker
+   yellow `#ffe32e` sits *behind* things: the main action, the selected item, a
+   cited number, one word of a headline. If everything is marked, nothing is.
+3. **A sheet on a wall, not boxes.** The page is one rounded sheet floating on a
+   tinted wall. Inside it, group with whitespace first, then a soft **filled
+   tile** (`tile`, no outline). No card-in-card.
 4. **Borderless + shadow for elevation.** Overlays float on one shadow
    (`shadow-page`) plus a near-invisible hairline. No hard borders on dialogs,
    menus, toasts.
@@ -328,47 +325,46 @@ Adapters must not copy CSS-only syntax into platforms that cannot interpret it.
 
 ## Colors
 
-**Ink on paper with one accent.** Deliberately warm - a cream paper
-(`#faf8f4`), not the cool blue-white of a typical app - so it reads as *print*,
-not *chrome*.
+**Ink on white with one marker.** Deliberately cool and neutral, so the yellow is
+the only thing with a temperature.
 
 **Anchors**
-- **Ink `#17171a`** - primary text + brand mark. Never pure black. 16.9:1 on paper.
-- **Accent / Manuscript red `#a3341f`** - the one interaction color: buttons,
-  links, focus rings, active nav, selected states, editorial marks. Oxblood, not
-  fire-engine - a red-pencil edit, not an alarm. `accent-hover #872a19` for
-  press/hover.
-- **Brass `#b0812f`** - warm counterpoint, used sparingly (a rule above a byline,
-  a small highlight). **Large text / rules / decorative only** (3.28:1 - fails AA
-  for body text). Never an interaction driver.
+- **Ink `#17191d`** - text, links, focus rings and icons in light mode. 17.6:1 on
+  the sheet, 14.7:1 on the wall.
+- **Marker `#ffe32e`** - a *background*, with ink on it (13.6:1). It is
+  1.3:1 on white, so in light mode it **never colours text, an icon or a
+  lone boundary**. Hover is `#f7d300`.
+- **Marker stroke** - the same yellow, pressed lightly (52% light, 17% dark): selected
+  rows, source numbers, the passage being edited.
+- In **dark mode** the marker may also be text: links, rings and active labels use
+  it at 13.8:1 on the sheet.
+- **Slate `#5b6675` / `#9aa6b5`** - the quiet second colour for charts and secondary marks.
 
-**Surfaces** - paper `#faf8f4`, paper-sunken `#f2ede4` (sidebar/recessed),
-surface `#ffffff` (cards), and field `#fffdfa`. Dark: bg `#121211`, surface
-`#1c1b19`, raised/field `#211f1c`. Dark text is warm paper-white `#f3efe6`,
+**Surfaces** - sheet `#ffffff`, wall `#e9ebee`, tile `#f4f5f6`. Dark: sheet
+`#16181c`, raised `#1d2025`, wall `#0a0b0d`, tile `#212327`. Dark text is `#f0f2f5`,
 never `#fff`.
 
-**Semantic / status** - separated from the brand so the UI never looks like one
-giant warning:
+**Semantic / status** - separate from the marker, so yellow never means "warning":
 
-| Role | Light | Dark | On paper |
+| Role | Light | Dark | On the sheet (light / dark) |
 |---|---|---|---|
-| success | `#2f7d5a` | `#5aa07f` | 4.71:1 ✓ |
-| warning | `#a85f1e` | `#d08a3a` | 4.58:1 ✓ |
-| error / destructive | `#c23b2b` | `#e0604e` | 5.01:1 ✓ |
-| info | `#3f6f78` | `#5a97a2` | 5.27:1 ✓ |
+| success | `#1b7a4b` | `#4cc38a` | 5.3:1 / 8.0:1 |
+| warning | `#9a5b00` | `#f0a34a` | 5.4:1 / 8.5:1 |
+| error / destructive | `#c2281d` | `#ff7a6b` | 5.8:1 / 7.0:1 |
+| info | `#2f6690` | `#7fb4dd` | 6.1:1 / 8.0:1 |
 
-Error is hotter and more saturated than the oxblood accent so "delete" never
-reads as "link." Dark-mode accent lifts to `#d8664c` (4.86:1 on dark cards).
+Warning is a brown-orange with an icon and words beside it, which keeps it apart from
+the marker.
 
 **Text hierarchy** uses resolved solid colors so contrast does not change with
 the implementation's compositing behavior:
 
-| Token | Light | Minimum light contrast | Use |
+| Token | Light | Contrast on the tile | Use |
 |---|---|---|---|
-| text-primary | `#252527` | 14.4:1 | body, headings |
-| text-secondary | `#575657` | 6.3:1 | supporting, metadata |
-| text-tertiary | `#6b6a6a` | 4.62:1 | muted labels, placeholders |
-| text-quaternary | `#adabaa` | exempt | **disabled/decorative only - never information** |
+| text-primary | `#17191d` | 16.1:1 | body, headings |
+| text-secondary | `#4a4c4f` | 7.9:1 | supporting, metadata |
+| text-tertiary | `#66676a` | 5.2:1 | muted labels, placeholders |
+| text-quaternary | `#a7a8a9` | exempt | **disabled/decorative only - never information** |
 
 **Fills** are explicit semantic tokens: `fill-primary` (selected),
 `fill-secondary` (active rows), `fill-tertiary` (hover), `fill-quaternary`
@@ -376,8 +372,8 @@ the implementation's compositing behavior:
 light/dark values are in the manifest; they are not interaction signals alone.
 
 **Categorical / data-viz** - indicators only (charts, telemetry), never
-interaction: red · cyan-slate · brass · green · purple · gold (ordered for
-distinctness). See Data visualization for scales.
+interaction: ink (marker in dark) · blue · orange · green · purple · red (ordered
+for distinctness). See Data visualization for scales.
 
 ## Accessibility
 
@@ -389,7 +385,8 @@ essential UI boundaries and graphics are ≥ 3:1. Test every foreground against
 every surface on which it is allowed—not only against the canvas.
 
 - `text-tertiary` is normal-text safe on every light and dark surface.
-- **Brass** is large text, rules, charts, or decoration only in light mode.
+- **The marker** is a background in light mode, never text, an icon or the only edge of
+  a control. A selected item also changes weight, icon or a check.
 - `hairline` and `stroke-hair` are decorative. They must never be the only
   visible boundary or state signal. Interactive boundaries use `border` or
   `border-strong`, both ≥ 3:1 on their supported adjacent surfaces.
@@ -398,13 +395,13 @@ every surface on which it is allowed—not only against the canvas.
   stronger.
 - A new theme must pass the complete contrast matrix before shipping.
 
-**Baseline verified pairs.** Accent/paper 6.45:1; warning/paper 4.58:1;
-success/paper 4.71:1; error/paper 5.01:1; dark accent/dark surface 4.86:1.
-The light control border is 3.30:1 on paper; the dark control border is at
-least 3.28:1 on supported dark surfaces.
+**Baseline verified pairs.** Ink on the marker 13.6:1; ink on a marker stroke
+15.2:1 (dark text on a dark stroke 10.1:1); dark marker text on the
+sheet 13.8:1. The `border` token is 3.7:1 on the light sheet and
+4.1:1 on the dark one. `tests/test_contrast.py` checks the palette.
 
 **Focus.** Every interactive element shows a visible focus ring: 2px
-`focus-ring` (accent), 1px offset. Never remove focus outlines; style them.
+`focus-ring` (ink in light, marker in dark), 1px offset. Never remove focus outlines; style them.
 
 **Target size.** Prefer **44×44 CSS px** for primary and touch controls. The
 WCAG 2.2 AA floor is 24×24 CSS px, subject to its spacing and inline exceptions.
@@ -428,34 +425,29 @@ accessible name and append a progress state such as “Saving, in progress.”
 
 ## Typography
 
-Three families, strictly separated by role. **The serif is the identity.**
+Three families, strictly separated by role. All text fonts are vendored variable
+WOFF2 files under the SIL OFL, with their licence beside them, so nothing loads
+from the network.
 
-**Fraunces** (display + reading - vendored). A characterful old-style serif with
-optical-size + weight axes, using a variable WOFF2 for each required style
-(roman, plus italic when the product uses italic text; SIL OFL, offline). Carries both
-**display** (wordmark, headings - high opsz, light weight, tight tracking) and
-**reading** (body at low opsz, weight 400, line-height 1.62, measure 66ch).
-Fallback: `'Iowan Old Style', Charter, Georgia, 'Times New Roman', serif`.
+**Bricolage Grotesque** (titles). A grotesque with visible quirks at large sizes.
+Weights 680 and 720, tracked in (−0.022em, −0.035em at display size). Titles only,
+never a paragraph.
 
-**System sans** (UI). Body chrome, labels, buttons, controls, sidebar. Native
-stack, never vendored. Base 0.875rem / 1.5; compact UI may use 0.8125rem.
-Small labels use `label-caps` (0.75rem, uppercase, 0.12em, 600).
+**Atkinson Hyperlegible Next** (reading and controls). Drawn by the Braille
+Institute so that similar letters stay apart, which is what long reading and dense
+settings both need. Reading is 400 at line-height 1.62 and a 66ch measure, with a
+true italic. Controls are 0.875rem / 1.5; compact UI may use 0.8125rem.
 
 **JetBrains Mono** (code / figures / data). Stack falls back to Cascadia → SF
 Mono → system mono.
 
 **Kbd** - native UI face, small caps, never themed.
 
-`opticalSize` is an abstract token. Web adapters emit the Fraunces `opsz` axis
-through `font-variation-settings` or `font-optical-sizing`; adapters that do not
-support variable axes ignore it without changing the role's size or line height.
+**Reading surfaces** constrain prose to the **measure** (66ch). Sources sit in the
+margin and source numbers carry a marker stroke.
 
-**Reading surfaces** constrain prose to the **measure** (66ch), center it, and
-open with a **3-line drop cap** in accent - the signature reading flourish.
-
-**Substitutes.** If Fraunces can't be vendored, `Newsreader` or `Source Serif 4`
-transfer cleanly; the system-serif fallback keeps the editorial feel with zero
-files. UI sans → any humanist sans (Inter is an acceptable substitute).
+**Substitutes.** If the fonts can't be vendored, the system sans works for both roles;
+keep the weights and the tracking.
 
 ### Print & long-form (books, PDF/EPUB)
 
@@ -469,7 +461,7 @@ For book, report, and print output the screen scale gives way to a print scale:
   number) in `label-caps` at the foot or outer corner. Suppress on chapter
   openers and blank versos.
 - **Chapter openers.** Recto start, sinkage from the top, oversized
-  `chapter-number` (Fraunces light), optional drop cap or small-caps first line.
+  `chapter-number`, optional small-caps first line.
 - **Detailing.** Real small-caps, old-style figures, ligatures; hang punctuation
   on justified measures; control widows/orphans (min 2 lines); enable
   hyphenation for justified text.
@@ -479,7 +471,7 @@ For book, report, and print output the screen scale gives way to a print scale:
 - **Images & plates.** Full-measure or full-bleed; captions in `ui-sans` /
   small; figure numbering.
 - **Color management.** Screen tokens are sRGB; for offset print convert to
-  CMYK and expect the manuscript-red to shift - proof it. Provide **bleed**
+  CMYK and expect the marker yellow to shift - proof it, or print it as a spot colour. Provide **bleed**
   (3mm) and trim marks for print PDFs. EPUB uses the screen tokens as-is.
 
 ## Layout & responsive
@@ -487,7 +479,7 @@ For book, report, and print output the screen scale gives way to a print scale:
 **Spacing** - 4px base: `xxs 2 · xs 4 · sm 8 · md 16 · lg 24 · xl 48 · section
 64`. Group with space before rules.
 
-**Grid & containers.** Content max is `content-max` (1100px) on dashboard views;
+**Grid & containers.** Content max is `content-max` (1100px); the web app uses 720px to write, 940px for a piece and its margin;
 **reading surfaces cap at `reading-measure` (66ch)** and center. Desktop sidebar
 and page inset use the `sidebar` and `page-inset` layout tokens.
 
@@ -495,8 +487,8 @@ and page inset use the `sidebar` and `page-inset` layout tokens.
 
 | Viewport class | Width | Behavior |
 |---|---|---|
-| xs | < 640 | single column; sidebar → top bar/drawer; controls stack |
-| sm | 640–879 | one or two columns; sidebar remains collapsed |
+| xs | < 640 | single column; sidebar → floating bottom **dock** of icons; controls stack |
+| sm | 640–879 | one or two columns; sidebar is an icon rail |
 | md | 880–1127 | full sidebar + main; grids up to two columns |
 | lg | 1128–1439 | full sidebar; grids up to three columns |
 | xl | ≥ 1440 | content caps; gutters absorb the rest |
@@ -517,26 +509,23 @@ sizes below legibility or targets below the a11y floor.
 
 ## Shape & radius
 
-Editorial means **crisp**. Content surfaces are square; radius appears only on
-things you click or that float.
+Soft and consistent: the bigger the surface, the bigger the radius, and a child
+never has a larger radius than its parent.
 
 | Scale | Value | Use |
 |---|---|---|
-| none | 0px | cards, content surfaces, reading column, panels |
-| xs | 2px | chips, small tags |
-| sm | 3px | buttons, inputs, icon buttons |
-| md | 4px | nested control groups |
-| lg | 6px | overlays, dialogs, popovers, menus |
-| full | 9999px | toggles, pills, status dots, the brand tile |
-
-Square content + hairline rules reads like a set page. Do not soften cards "to
-look friendly" - that erases the identity.
+| none | 0px | the reading column, print |
+| xs | 9px | things inside controls: segmented thumb, menu options, tooltips |
+| sm | 10px | buttons, inputs, selects, the brand tile |
+| md | 16px | tiles, tables' containers, banners, menus |
+| lg | 20px | the page sheet, the Write composer, dialogs |
+| full | 9999px | switches, chips, status dots, progress |
 
 ## Elevation & depth
 
 One shadow system, three levels:
 
-- **Flat** - 95% of surfaces: a single hairline, no shadow.
+- **Flat** - everything on the sheet: tiles are a fill, rows a hairline, no shadow.
 - **`shadow-card`** - cards/composer that must read against any background: soft
   1px + hairline. Usually cards stay flat; elevation is for things that *float*.
 - **`shadow-page`** - the one overlay shadow (layered, downward-weighted, no hard
@@ -546,27 +535,33 @@ One shadow system, three levels:
 
 ## Motion
 
-Quick and functional. Tokens: `fast 120ms` (controls), `base 180ms`, `slow
-300ms` (overlays/views); easings `ease-out` / `ease-standard`.
+Quick and functional. Tokens: `fast 140ms` (controls), `base 240ms`, `slow
+420ms` (overlays/views); easings `ease-out` / `ease-standard`.
 
 - **Hover:** color transition `fast`. **Focus:** ring appears immediately (no
   animate-in).
 - **Overlay enter/exit:** fade + subtle scale (0.98→1, `slow`; reverse faster).
-- **View transitions:** fade, staggered per element.
+- **View transitions:** fade and rise 10px once per view change; tabs and polls
+  repaint silently.
+- **Selection thumb:** the raised thumb of a segmented control or the sidebar
+  *slides* from the old item to the new one (`slow`), so the eye follows the choice.
+- **Theme change:** the whole page crossfades through one View Transition.
+- **The authored moment:** a marker stroke draws itself behind one word of the headline
+  when you arrive, then holds still. The Write wall shows page lines with a few marked
+  passages, in the margins only.
 - **Loader - the Caret:** a blinking `▍` at `motion.caret` (see Notifications).
 - **Reduced motion:** collapse everything beyond a fade.
 
 ## Edges & borders
 
-Edges belong to the ink family (a whisper of accent warmth), never a separate
-gray. Four weights + the overlay hairline:
+Edges are ink at low strength, never a separate gray. Four weights + the overlay hairline:
 
 | Token | Use |
 |---|---|
 | `hairline` | dividers, row separators, section rules (the default line) |
 | `border` | resting input/card borders |
 | `border-strong` | hover/active edges, focus-adjacent |
-| `focus-ring` | 2px accent ring on `:focus-visible`, 1px offset |
+| `focus-ring` | 2px ink (dark: marker) ring on `:focus-visible`, 1px offset |
 | `stroke-hair` | the near-invisible 3% hairline on floating overlays |
 
 Rules: prefer **whitespace over lines**; one hairline where a divider is truly
@@ -594,12 +589,12 @@ preferred. Custom widgets follow the relevant ARIA Authoring Practices pattern
 and receive automated keyboard tests.
 
 ### Buttons
-- **Primary** - accent fill, `on-accent` text; hover → `accent-hover`; flat.
-- **Destructive** - `error` fill, `on-error` text (distinct from primary red).
-- **Secondary** - `accent-muted` wash, accent text.
+- **Primary** - marker fill, ink text; hover → `mark-hover`; flat. One per view.
+- **Destructive** - `error` fill, `on-error` text (never the marker).
+- **Secondary** - `fill-quaternary` wash, ink text.
 - **Ghost** - transparent, hover `fill-tertiary`.
-- **Text / link** - no chrome, accent, underline on hover.
-- **Disabled** - `accent-disabled` (primary) / reduced opacity; `not-allowed`.
+- **Text / link** - links in prose are ink with a marker underline that turns to ink on hover.
+- **Disabled** - `mark-disabled` (primary) / reduced opacity; `not-allowed`.
 - **Loading** - the visible label may swap to the Caret, but the button retains
   its action name and exposes progress (for example, “Export, in progress”). The
   button stays sized and cannot be activated twice.
@@ -615,50 +610,45 @@ cross-platform rendering is a product requirement; it must implement the
 combobox/listbox keyboard and ARIA contract. **Error state** below.
 
 ### SegmentedControl / Switch / SearchField
-- **Segmented** - small mutually-exclusive sets; `fill-primary` on the selected
-  segment with accent text/marker. It may visually replace radio controls, but
+- **Segmented** - small mutually-exclusive sets; a raised `surface` thumb with ink
+  text marks the selected segment. Too many to fit: it scrolls sideways. It may visually replace radio controls, but
   preserves an accessible radiogroup and arrow-key behavior.
-- **Switch** - bare toggle, `full` radius, accent when on. It has a visible label
+- **Switch** - bare toggle, `full` radius, marker when on, with the knob moved across. It has a visible label
   or an equivalent accessible name and exposes `aria-checked`.
 - **SearchField** - borderless, underline-on-focus, auto-width; never a boxed
   tile.
 
 ### Surfaces
-- **Card** - `surface`, square, hairline (or `shadow-card` when floating). No
-  card-in-card.
+- **Card (tile)** - `tile` fill, `md` radius, no outline or shadow. No
+  card-in-card. Stat tiles lead with the number in the title face, label beneath.
 - **ListRow** - flat, flush-left: label / description / action. Prefer spacing to
   dividers.
 - **Code / CodeBlock** - JetBrains Mono; inline code 5% ink fill; blocks ride the
-  editor surface. A code frame may carry three **window-control dots** - editorial
-  traffic lights (manuscript-red · brass · sage), **visible in both light and dark**
-  (never a low-contrast gray). **Wide code** (e.g. ASCII diagrams) **scrolls
+  editor surface. A code frame may carry three **window-control dots**, visible in both
+  light and dark. **Wide code** (e.g. ASCII diagrams) **scrolls
   horizontally within its own frame - never clipped**, with a themed scrollbar.
-- **ReadingView** - the hero prose surface: measure + reading spec + drop cap.
+- **ReadingView** - the hero prose surface: measure + reading spec + margin sources.
 
 ### Brand mark, Masthead & Loaders
-- **BrandMark** - the **pilcrow `¶`** in Fraunces on an ink tile (`full` radius),
-  identical light/dark. The favicon is the documented `xs`-radius exception.
-  Sidebar header and TUI banner use the standard mark. No substitute logo.
-- **TUI masthead** - a big gradient figlet wordmark (default face `colossal`), the
-  editorial gradient sweeping manuscript-red → ember → hot-gold (`ui.STOPS`) and
-  framed top and bottom by a mirrored flame rule. It sits on the **left**; on a wide
-  terminal a GET STARTED command column sits beside it (stacking beneath on a narrow
-  one, collapsing to a one-line wordmark when the mark would wrap), and it prints
-  **every launch**. The gradient stops and figlet face are per-theme (each theme owns a *distinct*
-  face, but all at the same big block scale - the small personality faces were retired in 0.4.1); a
-  fallback face chain preserves the mark if a theme's font is unavailable. `/theme <name>` reprints
-  the masthead live (on a cleared screen) so a face/palette previews without relaunching.
-- **Loader - the Caret** - a blinking `▍` (accent) for view/content loading,
+- **BrandMark** - a drawn **pilcrow `¶`** in ink on a marker-yellow tile, identical in
+  light and dark. The app, the favicon, the docs and the banner use the same path. No
+  substitute logo.
+- **TUI masthead** - a big gradient figlet wordmark (default face `ansi_shadow`), white
+  running into the marker yellow (`ui.STOPS`), between two rules. On a wide terminal a
+  GET STARTED column sits beside it; on a narrow one it stacks beneath, then collapses to
+  a one-line wordmark. It prints on every launch. The gradient and the face are per
+  theme, all at the same block scale, with a fallback chain when a face is missing.
+  `/theme <name>` reprints it, so a theme previews without relaunching.
+- **Loader - the Caret** - a blinking `▍` for view/content loading,
   optionally with a live word/token counter. “Loading…” is never shown visually,
   but an equivalent localized status is always available to assistive technology.
 - **Loader - the live-run grid spinner** - the dashboard's "now running" activity
   indicator is a **3×3 grid of rounded cells**: a comet lights the 8-cell outer ring
-  clockwise (staggered `animation-delay`s) with a white-hot **HDR bloom** head
-  (accent + white + a layered box-shadow glow) trailing into the accent; the centre
-  cell stays a dim core. Done = a solid green grid; idle = a static dim grid;
-  reduced-motion = a static legible grid. Pure CSS, brand-colored via
-  `--accent`/`--green`; the warm comet deliberately echoes the TUI masthead's flame
-  gradient (one identity across surfaces).
+  clockwise (staggered `animation-delay`s), trailing off to a dim tint, with no glow;
+  the centre cell stays a dim core. It is shown only while something runs;
+  reduced-motion = a static legible grid. Pure CSS.
+- **Progress - units** - a run shows one segment per section/chapter: ink when
+  committed, marker while it is being written.
 
 ## Overlays
 
@@ -681,33 +671,34 @@ edges and remain reachable at 400% zoom.
 
 ## Notifications & feedback
 
-- **Toast** - transient, bottom-right, `surface-raised` + `shadow-page`;
-  success/plain vs error. Default timeout is 6s and error timeout 10s. Pause the
+- **Toast** - transient, bottom-right (above the dock on phones), ink fill with
+  paper text + `shadow-page`; a check or warning icon tells success from error. Default timeout is 6s and error timeout 10s. Pause the
   timer on hover/focus; do not auto-dismiss a toast containing an action or
   information the user must retain. Provide an accessible close control and live
-  announcement. Show one at a time and queue extras.
+  announcement. Several stack; they never
+  cover each other.
 - **Banner** - persistent, in-flow, full-width: `info` / `success` / `warning` /
   `error`, using the corresponding `fill-*` token + icon + message + optional
   action. The manifest's resolved fills are equivalent to a 12% authoring tint;
   do not recompute them at runtime. No accent side-bar—stripes read as decoration.
   For state that must stay visible (quota, degraded mode).
 - **Alert (inline)** - a compact banner scoped to a section or form.
-- **Badge** - small count/label pill (`accent-muted` + accent, `label-caps`).
+- **Badge** - small count/label pill (`fill-quaternary` + ink).
 - **Status dot** - 7px `full` dot: success/warning/error/accent (e.g. a live-run
   pulse). Always paired with a text label (color-not-sole-signal).
-- **Progress** - thin accent bar on a faint track; indeterminate uses the Caret.
+- **Progress** - thin ink bar on a faint track; indeterminate uses the Caret.
 - **Empty / loading / skeleton** - `EmptyState` (centered, one guiding line);
   loading uses the Caret; skeletons are hairline-outlined blocks at `fill-tertiary`
   (no shimmer under reduced motion).
 
 ## Highlights & selection
 
-- **Text selection** - `selection` (accent @22%) via `::selection`.
-- **Selected item** - `fill-primary` wash + accent text/left-marker (nav item,
+- **Text selection** - ink on the marker, via `::selection`.
+- **Selected item** - `fill-primary` marker stroke + ink text, or a raised thumb (nav item,
   list row, segmented segment, `.csel` option with a ✓).
 - **Active row** - `fill-secondary`.
 - **Hover** - `fill-tertiary` (never a heavy block).
-- **Search / match highlight** - accent-tinted background on the matched span;
+- **Search / match highlight** - a marker stroke on the matched span;
   keep text contrast ≥ 4.5:1.
 - **"New" / emphasis marker** - a small accent badge or dot, plus a label; never
   color alone.
@@ -736,7 +727,7 @@ Errors are explicit, calm, and never rely on color alone.
 
 Inline SVGs, one set, no mixing libraries. 14px (0.875rem) standard / 12px
 compact; 1.5px stroke; inherit `currentColor`. Editorial glyphs (pilcrow ¶,
-caret ▍, em-dash -, section §) are typographic, set in the font - not drawn.
+caret ▍, em-dash -, section §) are typographic, set in the font; only the brand mark is drawn.
 Icons that carry meaning get an accessible label; icons beside text are
 `aria-hidden`. Terminal: Rich box-drawing + the caret motif (no emoji spinners).
 **Heading anchor links** (the copy-link affordance) use a **muted** icon that
@@ -761,12 +752,12 @@ colored mark.
 ## Imagery & brand
 
 - **Brand mark** - the pilcrow `¶`. **Clear space** ≥ the pilcrow's cap height on
-  all sides; **min size** 16px (favicon) / 20px (UI). Ink tile + paper glyph,
+  all sides; **min size** 16px (favicon) / 20px (UI). Marker tile + ink glyph,
   constant across themes. Misuse: don't recolor per theme, don't add effects,
   don't substitute a mascot.
-- **Favicon** - ink tile, paper pilcrow, `xs` radius.
+- **Favicon** - the same tile, `xs` radius.
 - **Photography/illustration** (marketing/book) - full-measure or full-bleed;
-  let imagery carry visual weight so type can stay quiet (the editorial default).
+  let imagery carry visual weight so type can stay quiet.
 
 ## Voice & microcopy
 
@@ -777,7 +768,7 @@ colored mark.
 - **Empty states** - one line of guidance + the primary action.
 - **Numbers/dates** - tabular figures for aligned numerals; ISO or localized
   dates consistently; currency/units explicit.
-- **Tone** - the editor's voice: exact, warm, unfussy.
+- **Tone** - exact, plain, unfussy.
 
 ## Localization & RTL
 
@@ -793,24 +784,32 @@ colored mark.
 
 One identity, **recolored - never restructured**.
 
-**Modes.** System (auto) · Light · Dark - one ink + manuscript-red identity;
-System follows the OS. Preference stored per-client, independent of engine
-settings.
+**Modes (web).** System · Light · Dark, independent of the theme palette.
+- **System** follows the OS and uses the **editorial CSS tokens** (sheet
+  `#ffffff` / `#16181c`). No JS recolor of editorial.
+- **Light / Dark** pin mode. With **editorial**, colours still come only from
+  CSS. With a **named theme**, the same surface ladder is kept; brand colour
+  tints bg/sidebar lightly; body text stays ink or off-white (≥ 4.5:1).
+- Preference is per-browser (`localStorage`), separate from engine `settings.theme`
+  (palette name shared with the TUI).
 
-**Named themes.** A shared palette catalog recolors the flat editorial layout—
-same structure, shapes, type, and shadows; only color values change. Theme
-authoring may derive colors programmatically, but committed manifests contain
-resolved light/dark values for every semantic color.
+`editorial` is the id of the default theme. It is kept from earlier versions so saved
+settings still work.
 
-**Theming contract.** A valid theme defines every mode-dependent semantic color,
-including surfaces, text hierarchy, action states, control borders, focus,
-status, fills, scrim, and categorical data colors. Body text is ≥ 4.5:1 and
-essential UI/graphics are ≥ 3:1 on every allowed surface. CI validates the full
-matrix before shipping; defining only ink, paper, and accent is insufficient.
+**Named themes.** The shared catalog (TUI `ui.THEMES`, exposed as `/api/state`
+`themes` including `stops`) recolors accents and soft surface tint only.
+Structure, shape, type scale, and shadows do not change. Each theme may set a
+display font. Body text must not follow a washed `parch`/`gold_hi` on dark
+surfaces.
 
-**Terminal (TUI).** The default “ink & brass” skin preserves manuscript red as
-the interaction accent. Brass is decorative/secondary; success, warning, error,
-and data colors retain their semantic roles. Switch with `/theme`. Terminal
+**Theming contract.** Body text ≥ 4.5:1 and essential UI ≥ 3:1 on every allowed
+surface. Accents on named themes are contrast-fitted to surface. Editorial and
+System must match the baked CSS tokens in `webui/static/index.html` — never
+derive editorial colours from the TUI GOLD/PARCH map.
+
+**Terminal (TUI).** The default skin is the marker yellow on the terminal's own
+background, with slate for secondary text. Success, warning, error and data colors keep
+their semantic roles. Switch with `/theme`. Terminal
 adapters use resolved ANSI colors with tested fallback pairs; missing skin values
 inherit the complete default semantic map. User skins live in
 `~/.<app>/skins/` as YAML.
@@ -819,22 +818,22 @@ inherit the complete default semantic map. User skins live in
 
 ## Do's and Don'ts
 
-- **Do** anchor on ink + one accent. Add a color only by extending the palette,
+- **Do** anchor on ink + one marker. Add a color only by extending the palette,
   and only for a semantic/categorical role.
-- **Do** let type lead: serif display + reading, sans UI, mono data; respect the
+- **Do** let type lead: a title face, one legible sans, mono data; respect the
   measure.
-- **Do** keep content surfaces **square**; reserve radius for controls/overlays.
+- **Do** use the radius scale; a child's radius never exceeds its parent's.
 - **Do** use `shadow-page` + `stroke-hair` on every floating overlay; reference
   the z-index scale.
 - **Do** reuse primitives; forking one is a regression.
 - **Do** verify a new color/theme against the AA contrast table.
-- **Don't** reintroduce blue as the brand. Blue is not this system's color.
+- **Don't** set yellow text on white, or use a second bright color beside the marker.
 - **Don't** nest cards; group with whitespace + a hairline.
 - **Don't** display a generic spinner or visual “Loading…” label—use the Caret;
   do expose a localized loading status to assistive technology.
 - **Don't** signal state with color alone; pair an icon/label.
 - **Don't** remove focus outlines; style them.
-- **Don't** use brass for body text. Reserve `text-tertiary` for short muted
+- **Don't** mark more than one word of a headline or one action per view. Reserve `text-tertiary` for short muted
   labels/placeholders rather than primary reading text; never use
   `text-quaternary` for information.
 - **Don't** let a named theme change layout, shape, type, or shadows - colors
@@ -864,8 +863,8 @@ inherit the complete default semantic map. User skins live in
 
 1. Run a platform adapter against the manifest; do not manually copy values.
    Resolve light/dark modes and references before emitting platform files.
-2. Vendor **Fraunces** (or accept the system-serif fallback); wire the sans/mono
-   stacks.
+2. Vendor **Bricolage Grotesque** and **Atkinson Hyperlegible Next** with their OFL
+   texts (or accept the system-sans fallback); wire the mono stack.
 3. Build the primitives once: Button, Input/Field, native Select plus `.csel`
    where justified, Overlay, Toast/Banner, Loader (Caret), BrandMark, ReadingView.
 4. Set modes (System/Light/Dark); if adding a named theme, run the **theming
@@ -889,36 +888,27 @@ Writing Agent (an autonomous writing system) implements this system across three
 surfaces that share one identity: a **web dashboard** (pure-stdlib server + SPA),
 an **interactive TUI** (Rich + prompt_toolkit), and a **one-shot CLI**.
 
-- **Type:** Fraunces variable WOFF2 assets for the required roman/italic styles
-  (SIL OFL), served over `/static/fonts/`; system sans for UI; JetBrains Mono for code/figures. Fully
-  offline; fallback serif if the font doesn't load.
-- **Identity:** ink on warm paper, manuscript-red accent, brass sparingly; square
-  content surfaces, `shadow-page` overlays, the pilcrow wordmark, the Caret
-  loader, drop-cap ReadingView on the manuscript.
-- **Web views:** Studio · Live run (SSE) · Projects · Project (Overview /
-  Activity / Evals / Artifacts / **Rejected** / **Export** / Cost) · Telemetry ·
-  Skills · Settings. Export offers all six formats + a **Rewrite** (restyle in a
-  style/persona/emotion). Custom `.csel` dropdowns, `ConfirmModal`
-  (type-to-confirm), themed scrollbars.
-- **Theming:** System / Light / Dark + the shared named-theme catalog
-  (`ui.THEMES`) - colors-only recolor of the editorial layout, matched between
-  web and TUI.
-- **TUI target skin “ink & brass”:** manuscript red is the interaction accent;
-  brass is secondary/decorative; semantic status colors remain distinct. The
-  former gold-primary palette and multicolor wordmark are deprecated because
-  they conflict with the cross-surface interaction and brand contracts.
-- **Documentation site (Astro + Starlight, repo `writingagentdocs`):** the public
-  docs implement the same identity via Starlight CSS-variable overrides - ink on
-  warm paper, manuscript-red accent + links + hero CTA, **Fraunces** serif for
-  headings and reading body (loaded from Google Fonts alongside **JetBrains Mono**),
-  system sans for UI chrome, square hairline surfaces, accent-tinted selection.
-  Code frames carry the three editorial **window-dots** and horizontally **scroll**
-  wide content; **heading anchor links** are muted (accent on hover, fixed 1rem
-  icon); the landing faux-terminal previews the TUI **“ink & brass”** skin. The
-  target brand asset is the ink-tile pilcrow. Any retained pen-nib logo, favicon,
-  or alternate wordmark is a migration gap—not a permitted brand variant.
-  Header chrome is scoped to `header.header` - a bare `.header` collides with the
-  inner nav wrapper and Expressive-Code frame headers (doubled hairlines).
+- **Type:** Bricolage Grotesque and Atkinson Hyperlegible Next (SIL OFL), served from
+  `/static/fonts/`; JetBrains Mono if installed for figures. Fully offline, with a system
+  fallback.
+- **Identity:** ink on cool white, one marker yellow; a page sheet on a grey wall, soft
+  tiles, `shadow-page` overlays, the pilcrow tile, the Caret loader.
+- **Web views:** three places, **Write · Library · Settings**, plus the page of one
+  piece (Read · Sources · History). One dialog shell (`openModal`), one popover
+  (`popAt`) for sources and menus, custom `.csel` dropdowns, themed scrollbars.
+- **Reading page:** text column of 66ch with that section's sources in the margin
+  (under the section below 1080px). Source numbers are small filled chips that never
+  leave the word they follow. The edit pencil shows on hover or focus, and after a
+  tap on touch screens. Edits open under the passage, never in a dialog.
+- **Words:** say what happens to the piece, not what the engine calls it ("needs your
+  decision", not "escalated"). Engine names appear only under Settings → Advanced.
+- **Theming:** System / Light / Dark × named palette (`ui.THEMES`). Editorial and
+  System use pure CSS tokens; other themes tint the same ladder. Matched to TUI
+  palette names; web mode preference is browser-local.
+- **TUI:** `GOLD #ffe32e`, `GOLD_HI #fff08a`, slate `#9aa6b5` and `STOPS` in `ui.py`.
+- **Documentation site (Astro + Starlight, repo `writingagentdocs`):** the same tokens,
+  fonts and mark through Starlight's CSS variables in `src/styles/custom.css`, with the
+  fonts bundled. Screenshots are taken in light and dark and follow the reader's mode.
 
 ## Appendix B - Reference implementation audit & known gaps (2026-07-18)
 
@@ -931,20 +921,54 @@ uses solid text colors, ≥3:1 interactive borders, complete dark semantics, and
 mode-specific categorical colors.
 
 **Known gaps (accepted / documented):**
-- **Responsive** - the dashboard is desktop-tuned; the tokenized sidebar and
-  breakpoint behavior above are the target, not yet fully implemented.
-- **Markdown tables** in the artifact renderer show raw pipes (rare in reports).
-- **`title=` tooltips** are native (not the themed `tooltip`).
-- **Popover collision** - the `.csel` menu does not yet flip near a viewport edge.
-- **Number inputs** - removed native spinners still need an equally discoverable,
-  keyboard-operable replacement or restoration of the native controls.
-- **Brand migration** - TUI gold-primary/multicolor wordmark and documentation
-  pen-nib assets must migrate to the normative interaction and pilcrow contracts.
+- **Control size** - dashboard controls are 36–42px tall, below the 44px preferred
+  target (above the 24px floor).
+- **Input borders** - resting field borders are softer than the 3:1 `border` token;
+  `prefers-contrast: more` restores a full-strength edge.
 - **Contrast automation** - baseline tokens are verified; the complete
   theme/surface/state matrix must still be enforced in CI.
 - **SSE reconnect** is best-effort (no exponential backoff).
 
 ## Appendix C - Changelog and migration
+
+### 4.0.0 - 2026-12-25
+
+- **New identity: Highlighter.** Ink on cool white with a marker yellow replaces ink on
+  warm paper with manuscript red. Why: the cream, serif and rust look was hard to tell
+  apart from other AI products.
+- **Changed meaning:** in light mode `accent` is now ink (text, links, rings). The colour
+  moved to the new `mark`, `mark-hover`, `mark-stroke`, `mark-disabled` and `on-mark`.
+- **Fonts:** Bricolage Grotesque and Atkinson Hyperlegible Next replace Fraunces and the
+  system sans. `font.serif` is now `font.display`.
+- **Brand mark:** a drawn pilcrow in ink on a yellow tile, the same everywhere.
+- **Added** `citation`, `headline-mark`, `secondary`. **Removed** `brass`, `on-accent`,
+  `accent-disabled` and the drop cap.
+- The Write wall is page lines with marked passages, not an open book.
+
+**Migration from version 3:** `accent` as a *fill* → `mark`; `on-accent` → `on-mark`;
+`accent-disabled` → `mark-disabled`; `brass` → `secondary`; `font.serif` →
+`font.display` for titles and `font.sans` for reading.
+
+### 3.2.0 - 2026-12-25
+
+- The dashboard has three places instead of six; the reading page, margin sources,
+  source popover, in-place edit box and first-run form are new.
+- Dark accent lifted from `#d8664c` to `#df735a`: it was 4.27:1 on the tile it is now
+  read on.
+
+### 3.1.0 - 2026-12-25
+
+- **Sheet, wall, tiles.** Added `wall`, `tile` and `page-sheet`: the page is a rounded
+  sheet on a tinted wall, and groups are filled tiles. This replaces the "square
+  content surfaces" rule.
+- **Radius scale** is now 9 / 10 / 16 / 20; **motion** 140 / 240 / 420ms.
+- Dark `paper` is `night-900`, so the sheet lifts off the darker wall.
+- Section labels, table heads and stat labels are sentence case at body size instead
+  of tracked capitals.
+- Named themes fit accent and status colors to 4.5:1 on the strongest tint they are
+  read on (was 3:1 on the bare surface).
+- Tiled booleans are switches; the live run shows one progress segment per unit; the
+  live-run spinner lost its glow.
 
 ### 3.0.0 - 2026-07-18
 

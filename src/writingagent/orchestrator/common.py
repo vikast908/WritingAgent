@@ -30,6 +30,7 @@ __all__ = [
     '_pick_variant',
     '_insight_note',
     '_verify_claims_gate',
+    '_save_claim_checks',
     '_pref_log',
     '_record_preference',
     '_read_preferences',
@@ -44,9 +45,11 @@ __all__ = [
     '_strip_section_prefix',
     '_consolidate_section_refs',
     '_with_intake',
+    '_with_author_context',
     '_record_author',
     '_base_run_state',
     '_load',
+    '_pause_requested',
     '_apply_run_control',
     '_mark_escalated',
     '_log_run_complete',
@@ -256,7 +259,7 @@ def _insight_note(crit: S.Critique, bar: int) -> str:
 
 # ── Claim verification gate (evidence as fact, plan §15.4) ────────────────────
 def _verify_claims_gate(cfg, state, draft: str, source_text: str, crit: S.Critique,
-                        log) -> tuple[S.Critique, str]:
+                        log, audits: dict | None = None) -> tuple[S.Critique, str]:
     """Check each [N]-cited specific claim against its source. No-ops when verification
     is off, there is no source material, or the draft has no citations. Severity is
     gated on the strength of the ground truth (plan §15.6):
@@ -266,13 +269,17 @@ def _verify_claims_gate(cfg, state, draft: str, source_text: str, crit: S.Critiq
       revision note so the writer fixes it.
     - **shallow research** (snippets only) - the source is too thin to confidently fail a
       claim (it may be true but simply absent from the snippet): surface as `crit.nits`
-      and never block, so a default-on setting can't tank a good draft on weak evidence."""
+      and never block, so a default-on setting can't tank a good draft on weak evidence.
+
+    `audits`, when given, receives the checks under the draft's text, for `_save_claim_checks`."""
     if not state.get("verify_claims") or not source_text or not _CITE.search(draft):
         return crit, ""
     try:
         audit = nodes.verify_claims(cfg, draft, source_text)
     except Exception:  # noqa: BLE001 - a verification guard must never fail a run
         return crit, ""
+    if audits is not None:
+        audits[draft] = [c.model_dump() for c in audit.checks]
     bad = [c for c in audit.checks if c.supported == "unsupported"]
     if not bad:
         return crit, ""
@@ -296,6 +303,16 @@ def _verify_claims_gate(cfg, state, draft: str, source_text: str, crit: S.Critiq
             + "\n".join(f'- "{c.claim}" [{c.source}]'
                         + (f" ({c.note})" if c.note else "") for c in bad))
     return crit, note
+
+
+def _save_claim_checks(paths, n: int, checks: list[dict], sources) -> None:
+    """Keep a committed unit's claim checks in <root>/claims.json, with source numbers moved
+    from the unit's own list to the article-wide one. An empty list is saved too: "checked,
+    nothing flagged" is different from "never checked"."""
+    mapping = _register_sources(list(brain.read_json(paths.sources_json) or []), sources)
+    data = brain.read_json(paths.root / "claims.json") or {}
+    data[str(n)] = [{**c, "source": mapping[c["source"]]} for c in checks if c["source"] in mapping]
+    brain.write_json(paths.root / "claims.json", data)
 
 
 # ── Rejected/dropped artifacts (for review, plan §26) ─────────────────────────
@@ -493,6 +510,19 @@ def _record_author(uid: str, author: str | None) -> None:
 
 
 # ── Setup (human picks a direction, then autonomous) ─────────────────────────
+def _with_author_context(uid: str, intake: str | None) -> str | None:
+    """Thread the standing author profile (Memory -> Profile) into the intake, so every unit
+    is written with the author's background and audience in mind. Drops the `name:` metadata
+    line (that is for the byline, not the prose)."""
+    prof = brain.read_text(brain.user_profile(uid)) or ""
+    prof = " ".join(" ".join(ln for ln in prof.splitlines()
+                             if not ln.strip().lower().startswith("name:")).split())
+    if not prof:
+        return intake
+    ctx = "AUTHOR CONTEXT (keep in mind throughout - who this is for and by): " + prof
+    return (intake.rstrip() + "\n\n" + ctx) if intake else ctx
+
+
 def _base_run_state(uid, abstract, *, intake, author, max_revisions, autonomous, humanize,
                     settings) -> dict:
     """Run-state keys shared by every project (book + article). Callers spread this and add
@@ -555,11 +585,18 @@ def _load(uid: str, book_id: str):
 
 
 # ── Main driver ──────────────────────────────────────────────────────────────
+def _pause_requested(control) -> bool:
+    """True when a live control asked the run to pause (web Pause / TUI esc)."""
+    return control is not None and bool(getattr(control, "pause", False))
+
+
 def _apply_run_control(control, state, paths, log) -> bool:
-    """Honor live run controls at a unit boundary (the only safe point - a model call
-    can't be interrupted mid-token). Returns True if the run should pause now (the caller
-    returns the already-durable state). No-op when control is None, so every existing
-    caller and test is unaffected. `control` is duck-typed (shell._RunControls)."""
+    """Honor live run controls at a unit boundary (and between mid-unit steps).
+    A model call can't be interrupted mid-token, so pause takes effect after the
+    current write/critique/commit step finishes. Returns True if the run should
+    pause now (the caller returns the already-durable state). No-op when control
+    is None, so every existing caller and test is unaffected. `control` is
+    duck-typed (shell._RunControls / webui._Control)."""
     if control is None:
         return False
     if control.take_manual():

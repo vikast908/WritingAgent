@@ -91,10 +91,10 @@ A `.pre-commit-config.yaml` is provided - run `pre-commit install` to lint on co
   don't bake it into a node.)
 - Network/IO is best-effort: degrade gracefully, never crash the pipeline on a fetch error.
 - All numeric thresholds are tunable config (`config/settings.yaml` in the agent home - `$WRITINGAGENT_HOME`, default: the OS user-data dir; see `src/writingagent/paths.py`), not hard-coded.
-- **Editorial design system:** the web dashboard and the TUI both follow `docs/design.md` -
-  ink on warm paper, one accent (manuscript red `#a3341f`), the Fraunces display serif, WCAG-AA
-  verified. Every value is a token: port to CSS vars for the web app or to a `ui.THEMES` palette for
-  the TUI (default `editorial`, "ink & brass"). Named themes recolor, never restructure - match
+- **Design system ("Highlighter"):** the web dashboard and the TUI both follow `docs/design.md` -
+  black ink on cool white, one marker yellow (`#ffe32e`, a background, never text in light mode),
+  Bricolage Grotesque for titles and Atkinson Hyperlegible Next for the rest, WCAG-AA verified. Every value is a token: port to CSS vars for the web app or to a `ui.THEMES` palette for
+  the TUI (default `editorial`). Named themes recolor, never restructure - match
   `docs/design.md` rather than hand-picking colors.
 - Cross-platform: use `pathlib`, avoid shelling out, and don't assume a POSIX or Windows path
   layout. CI runs the suite on all three OSes - keep it green.
@@ -119,15 +119,16 @@ A 60-second map (full detail in `docs/plan.md` and the README's Architecture sec
   timeout, repair, run token budget, usage/cost tallies; `cost_mode: budget` routes the judgment
   nodes to the flash tier.
 - `telemetry.py` - per-call JSONL records + the `/dashboard` aggregation (per-node / per-unit cost
-  attribution behind the web Telemetry / Cost views).
+  attribution behind the dashboard's Settings → Usage and a piece's History → Cost).
 - `brain.py` / `store.py` - markdown filesystem layout + SQLite/FTS canon & graph.
 - `search.py` / `deep_research.py` / `images.py` / `cache.py` - the optional research stack
   (`search_provider`: DuckDuckGo default, Firecrawl opt-in via `FIRECRAWL_API_KEY`).
 - `seo.py` / `promote.py` - the local distribution layer: a deterministic on-page SEO audit +
   keyword pack, and platform variants / headline variants / restyle. **Local artifacts only** -
   neither posts or schedules anything.
-- `webui/` - the local web dashboard (`server.py`: stdlib `ThreadingHTTPServer` + SSE, `static/`:
-  the single-page app). `writing-agent web` serves it on `127.0.0.1` only, no auth, one job at a
+- `webui/` - the local web dashboard, and the main app: new features go here, while the TUI is
+  maintained only (`docs/plan.md` §27). `server.py` is a stdlib `ThreadingHTTPServer` + SSE,
+  `piece.py` builds the reading view of one piece, `static/` holds the single-page app. `writing-agent web` serves it on `127.0.0.1` only, no auth, one job at a
   time; no build step and no bundler. It calls the same engine facade as the TUI/CLI.
 - `registers.py` / `craft.py` / `exemplars.py` / `surgery.py` / `fields.py` - the craft engine:
   genre/register profiles, deterministic craft metrics, few-shot exemplars, surgical

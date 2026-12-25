@@ -15,6 +15,8 @@ from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 
+from .llm import BudgetExceeded
+
 _log = logging.getLogger(__name__)
 
 
@@ -27,6 +29,9 @@ def gather(tasks: dict[str, Callable[[], Any]], *, max_workers: int = 8,
     "network errors are non-fatal" contract). With strict=True the first failure is
     re-raised after all tasks finish - for steps that must not silently degrade
     (e.g. the commit-time summary/extraction calls).
+
+    BudgetExceeded always propagates: it means "pause the run here", and turning it into
+    None would let the run march on with the missing pieces silently dropped.
     """
     if not tasks:
         return {}
@@ -34,6 +39,8 @@ def gather(tasks: dict[str, Callable[[], Any]], *, max_workers: int = 8,
         (name, fn), = tasks.items()
         try:
             return {name: fn()}
+        except BudgetExceeded:
+            raise
         except Exception:  # noqa: BLE001
             if strict:
                 raise
@@ -42,16 +49,21 @@ def gather(tasks: dict[str, Callable[[], Any]], *, max_workers: int = 8,
 
     results: dict[str, Any] = {}
     first_error: Exception | None = None
+    over_budget: BudgetExceeded | None = None
     with ThreadPoolExecutor(max_workers=min(max_workers, len(tasks))) as pool:
         futures = {pool.submit(fn): name for name, fn in tasks.items()}
         for fut, name in futures.items():
             try:
                 results[name] = fut.result()
+            except BudgetExceeded as e:
+                over_budget = e
             except Exception as e:  # noqa: BLE001
                 _log.exception("parallel task %r failed", name)
                 results[name] = None
                 if first_error is None:
                     first_error = e
+    if over_budget is not None:
+        raise over_budget
     if strict and first_error is not None:
         raise first_error
     return results

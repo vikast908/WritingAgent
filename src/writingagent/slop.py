@@ -21,12 +21,14 @@ from . import registers
 
 # Verb -> plain replacement. The metaphorical-only verbs ("optimize", "navigate") are
 # deliberately NOT here - see TECHNICAL_EXCEPTIONS.
+# Lexicon + hard rules incorporate petergyang/no-ai-slop (seed skill no-ai-slop.md).
 BANNED_VERBS: dict[str, str] = {
     "delve": "explore", "leverage": "use", "utilize": "use", "facilitate": "help",
     "foster": "encourage", "bolster": "strengthen", "underscore": "highlight",
     "unveil": "reveal", "streamline": "simplify", "endeavour": "try",
     "ascertain": "find out", "elucidate": "explain", "enhance": "improve",
-    "boast": "have",
+    "boast": "have", "empower": "help", "elevate": "raise", "embark": "start",
+    "supercharge": "speed up", "harness": "use",
 }
 
 # Adjectives / nouns that read as filler.
@@ -34,7 +36,8 @@ BANNED_TERMS: list[str] = [
     "robust", "comprehensive", "pivotal", "crucial", "vital", "transformative",
     "cutting-edge", "groundbreaking", "innovative", "seamless", "intricate", "nuanced",
     "multifaceted", "holistic", "tapestry", "symphony", "beacon", "realm", "testament",
-    "watershed", "landscape", "myriad", "plethora", "paramount",
+    "watershed", "landscape", "myriad", "plethora", "paramount", "meticulous",
+    "ever-evolving", "game-changer", "paradigm",
 ]
 
 BANNED_TRANSITIONS: list[str] = [
@@ -42,11 +45,15 @@ BANNED_TRANSITIONS: list[str] = [
     '"in essence"', '"it is worth noting that"', '"in the realm of"',
     '"in today\'s [anything]"', '"it goes without saying"', '"let\'s delve into"',
     '"this begs the question"', '"additionally" (when merely listing)',
+    '"going forward"', '"in terms of"', '"with regard to"', '"the reality is"',
+    '"the truth is"', '"in the age of"', '"in the world of"',
 ]
 
 BANNED_INTENSIFIERS: list[str] = [
     "absolutely", "extremely", "dramatically", "significantly", "incredibly",
     "remarkably", "truly", "fundamentally", "essentially", "undoubtedly",
+    "literally", "honestly", "simply", "actually", "importantly", "crucially",
+    "inherently", "inevitably", "basically",
 ]
 
 BANNED_PHRASES: list[str] = [
@@ -54,27 +61,77 @@ BANNED_PHRASES: list[str] = [
     "in the ever-evolving landscape", "serves as a testament", "left an indelible mark",
     "deeply rooted", "unwavering commitment", "stark reminder", "It's important to note",
     "When it comes to", "At the end of the day", "In today's world",
-    "it's not just X, it's Y",
+    "it's not just X, it's Y", "let's dive in", "in this article",
+    "stands as a testament", "marks a pivotal moment", "plays a vital role",
+    "solidifies its position", "underscores its significance", "experts agree",
+    "industry reports suggest", "widely regarded as", "studies show",
+    "here's the thing", "let me be clear", "I'll be honest",
+    "the uncomfortable truth is", "what most people get wrong",
+    "here's what nobody tells you", "the part everyone misses",
+    "this is huge", "this changes everything", "game changer", "paradigm shift",
 ]
 
 BANNED_OPENERS: list[str] = [
     "Whether you're...", "Imagine a world where...", "In conclusion...", "To sum up...",
-    "All things considered...",
+    "All things considered...", "Ultimately...", "Overall...",
+    "In today's fast-paced world...", "In today's digital age...", "In an era of...",
+    "Here's the thing...", "Let me be clear...", "What if I told you...",
 ]
 
 # Hard directives (not word-lists) the writer/humanizer/critic all honor. Kept here so the
-# whole anti-slop contract lives in one file.
+# whole anti-slop contract lives in one file. Includes petergyang/no-ai-slop pattern bans.
 HARD_RULES: list[str] = [
-    "NO EM-DASHES. Rewrite with a comma, semicolon, period, or parentheses.",
+    "NO EM-DASHES as a rhythm crutch. Prefer a comma, semicolon, period, or parentheses.",
     "NO FABRICATIONS. No invented stats, quotes, attributions, dates, or case studies.",
     "NO REPEATED TALKING POINTS. Say it once; remove duplicates.",
     "NO SCARE QUOTES on ordinary words. Quotes = real attributed quotations only.",
     "NO SYNTHETIC ENTHUSIASM. No exclamation marks or cheerleading.",
+    "NO BINARY CONTRASTS. Avoid 'This is not X. It's Y' / 'The question isn't X, it's Y' "
+    "/ 'It's not just X but Y' — state Y directly.",
+    "NO THROAT-CLEARING. Cut 'Here's the thing,' 'Let me be clear,' 'I'll be honest,' "
+    "and faux-insight setups ('what most people get wrong').",
+    "NO COLON REVEALS for drama. Prefer a plain sentence; use colons for lists/labels/quotes.",
+    "NO IMPORTANCE PUFFERY or WEASEL ATTRIBUTION. Name the source or cut the claim.",
+    "NO FAKE-PROFOUND KICKERS or SUMMARY-RECAP endings ('In conclusion,' 'Ultimately'). "
+    "End on a concrete takeaway or next action.",
+    "NO SYNONYM CYCLING. Repeat the clear word rather than rotating agent/assistant/tool.",
     "VARY sentence length. Short sentences are powerful. Occasional long ones too.",
     "CONCRETE OVER ABSTRACT. Every vague claim needs a specific fact, name, or date.",
     "RESEARCHER VOICE: direct, grounded, specific. Delete any sentence generic enough "
     "to appear unchanged on any site. Make it specific or cut it.",
 ]
+
+# Standing preferences seeded for every user (also the Memory → Preferences defaults).
+# Sourced from petergyang/no-ai-slop; kept short enough to fit under the preferences cap.
+DEFAULT_PREFERENCES: list[str] = [
+    "Cut banned AI verbs: delve, leverage, utilize, facilitate, foster, empower, streamline, harness, elevate, embark, supercharge.",
+    "Cut banned filler terms: robust, transformative, cutting-edge, paradigm shift, game changer, tapestry, realm, beacon, multifaceted, meticulous, paramount.",
+    "No binary contrasts ('not X, it's Y' / 'the question isn't X, it's Y') — state Y directly.",
+    "No throat-clearing openers: Here's the thing, Let me be clear, I'll be honest, The uncomfortable truth is.",
+    "No faux-insight setups: what most people get wrong, here's what nobody tells you, the part everyone misses.",
+    "No colon-reveal drama; use plain sentences. Prefer sentence case after a colon.",
+    "No importance puffery or weasel attribution (experts agree, studies show) — name the source or cut.",
+    "No synonym cycling: repeat the clear word instead of rotating agent/assistant/tool.",
+    "No fake-profound kickers or In conclusion / Ultimately recap endings — end on a concrete takeaway.",
+    "Be concrete: names, numbers, dates, mechanisms over abstractions. Active voice with human subjects.",
+    "Em dashes are not a default rhythm crutch; prefer commas, periods, or parentheses.",
+    "Preserve the writer's real voice; make the minimum effective edit and leave strong human sentences alone.",
+]
+
+DEFAULT_WATCH_LIST: str = """# Watch list — no-ai-slop defaults (petergyang/no-ai-slop)
+# Critic flags CLEAR, CONCRETE hits. Edit freely; these seed on first user setup.
+
+- binary contrast ("not X, it's Y" / "the question isn't X")
+- throat-clearing opener ("here's the thing", "let me be clear")
+- faux-insight setup ("what most people get wrong", "nobody tells you")
+- colon-reveal drama ("the best part: …")
+- importance puffery ("pivotal moment", "testament", "vital role")
+- weasel attribution ("experts agree", "studies show" without a named source)
+- synonym cycling of the same agent/tool under three names
+- summary-recap ending ("in conclusion", "ultimately", "overall")
+- banned AI verbs (delve, leverage, utilize, facilitate, empower, streamline)
+- em-dash clusters used as rhythm decoration
+"""
 
 # Slop in marketing copy, precise in technical prose - never hard-banned, never auto-stripped.
 TECHNICAL_EXCEPTIONS: frozenset[str] = frozenset({"optimize", "navigate"})
@@ -110,17 +167,18 @@ def _hard_rules(reg) -> list[str]:
     """The hard directives for a register. For `nonfiction` this is HARD_RULES verbatim;
     other registers drop the em-dash / enthusiasm bans, swap the voice + concreteness
     lines, and (for academic) add the hedging-is-required note."""
+    # Start from the shared contract (petergyang/no-ai-slop + base bans), then filter
+    # lines the register relaxes and swap the voice/concrete closers.
     out: list[str] = []
-    if not reg.allow_em_dash:
-        out.append("NO EM-DASHES. Rewrite with a comma, semicolon, period, or parentheses.")
-    out += [
-        "NO FABRICATIONS. No invented stats, quotes, attributions, dates, or case studies.",
-        "NO REPEATED TALKING POINTS. Say it once; remove duplicates.",
-        "NO SCARE QUOTES on ordinary words. Quotes = real attributed quotations only.",
-    ]
-    if not reg.allow_enthusiasm:
-        out.append("NO SYNTHETIC ENTHUSIASM. No exclamation marks or cheerleading.")
-    out.append("VARY sentence length. Short sentences are powerful. Occasional long ones too.")
+    for line in HARD_RULES:
+        up = line.upper()
+        if reg.allow_em_dash and up.startswith("NO EM-DASHES"):
+            continue
+        if reg.allow_enthusiasm and "SYNTHETIC ENTHUSIASM" in up:
+            continue
+        if up.startswith("CONCRETE OVER ABSTRACT") or up.startswith("RESEARCHER VOICE"):
+            continue   # replaced by register-specific lines below
+        out.append(line)
     out.append(reg.concrete_line)
     out.append(reg.voice_line)
     if reg.hedging_required:

@@ -310,10 +310,10 @@ def _chat_respond(message: str, console, cfg: ModelConfig, settings: Settings, s
     # active project) and ask. The note appended to history tells the model its
     # commands did not run, so it re-emits them once the user confirms.
     if cmds and any(c.split()[0] == "new" for c in cmds) and not _is_confirmation(message):
-        console.print(Rule(Text(f"  {_FLEURON}  proposed - not run yet", style=f"bold {GOLD}"), style=RULE))
+        console.print(Rule(Text(f"  {_FLEURON}  proposed (not run yet)", style=f"bold {GOLD}"), style=RULE))
         for cmd_line in cmds:
             console.print(Text(f"  $ {cmd_line}", style=f"dim {GOLD}"))
-        console.print(Text('  say "go ahead" to start writing, or tell me what to change', style=DIM))
+        console.print(Text('  say "go ahead" to run, or say what to change', style=DIM))
         if history and history[-1]["role"] == "assistant":
             history[-1]["content"] += (
                 "\n\n[shell: the commands above were NOT executed - the shell is waiting "

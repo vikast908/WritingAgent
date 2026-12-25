@@ -4,7 +4,12 @@ Where Writing Agent is going. This is a direction, not a promise - priorities sh
 feedback. The authoritative spec is [`plan.md`](plan.md); this file is the short "what's next".
 
 ## Now / near-term
-- **On PyPI:** `pip install writing-agent` is live (0.4.0), published via the OIDC release workflow
+- **The browser app comes first** (`writing-agent web`, plan §27, since 0.5.0): three places, one
+  quality choice, one voice choice, sources beside the text, and editing in place. The terminal app is
+  maintained but gets no new features. Articles lead; books are beta.
+- **Prove it, then cut:** a paid quality test decides which writing steps and experiments (agentic
+  mode, panels, skill duels) earn their cost. Nothing is removed before that.
+- **On PyPI:** `pip install writing-agent` is live (0.5.0), published via the OIDC release workflow
   (`.github/workflows/release.yml`).
 - **Provider reach:** first-party **Anthropic**, **Perplexity**, **Cerebras**, **SambaNova**, and
   **AWS Bedrock / Azure OpenAI via gateway** all ship now (`providers.py`). No blessed default - the

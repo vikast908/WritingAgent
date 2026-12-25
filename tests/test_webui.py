@@ -108,6 +108,53 @@ def test_plan_start_and_run_to_done(server):
     # second job while one is live -> 409 is covered by the manager test below
 
 
+def test_plan_start_book_to_done(server):
+    """Format=book works end-to-end on the dashboard API (plan → start → done)."""
+    plan = _post(server, "/api/plan", {"topic": "a short handbook on focus", "mode": "book"})
+    assert plan["approaches"] and plan["approaches"][0]["raw"]
+    raw = plan["approaches"][0]["raw"]
+    assert "premise" in raw and "themes" in raw
+    d = _post(server, "/api/start", {"topic": "a short handbook on focus", "mode": "book",
+                                     "units": 1, "approach": raw})
+    job = _wait_job(server, d["job"])
+    assert job["status"] == "done", job
+    assert job["project"]
+    st = _get(server, "/api/state")
+    mine = next(p for p in st["projects"] if p["id"] == job["project"])
+    assert mine["mode"] == "book"
+    assert mine["phase"] == "done"
+    pj = _get(server, f"/api/project?project={job['project']}")
+    assert pj["status"]["mode"] == "book"
+    assert pj["status"]["num_chapters"] == 1
+
+
+def test_pause_endpoint_marks_job_paused(server):
+    """POST /api/pause sets the control flag; the job finishes as paused (not done)."""
+    import threading
+    import time
+
+    from writingagent.webui import server as srv
+
+    go = threading.Event()
+
+    def body(job):
+        go.wait(timeout=5)
+        # Spin until pause is requested (mirrors a long draft step).
+        for _ in range(100):
+            if job.control.pause:
+                job.log("saw pause flag")
+                return
+            time.sleep(0.02)
+        raise AssertionError("pause flag never set")
+
+    job = srv._jobs.start("test", "pause-proj", body)
+    _post(server, "/api/pause", {"job": job.id})
+    go.set()
+    done = _wait_job(server, job.id)
+    assert done["status"] == "paused"
+    assert any("pause requested" in (e.get("line") or "") for e in job.events if e.get("t") == "log")
+
+
 def test_only_one_live_job(server):
     from writingagent.webui import server as srv
     started = {"go": False}
@@ -183,6 +230,26 @@ def test_delete_requires_confirmation(server):
     assert not ArticlePaths(pid, "default").run_state.exists()
 
 
+def test_delete_in_progress_project(server):
+    """Delete works for a non-done (in-progress) project, not only finished ones."""
+    from writingagent import orchestrator
+    from writingagent import schemas as S
+    from writingagent.config import load_config, load_settings
+    cfg, settings = load_config(), load_settings()
+    angle = S.ArticleAngle(title="WIP", angle="a", audience="a", hook="h")
+    pid = orchestrator.start_article(cfg, settings, "default", "topic", angle,
+                                     "wip-delete-me", 2, 1, autonomous=True)
+    # Leave it mid-flight (sections phase, nothing committed).
+    st = brain.read_json(ArticlePaths(pid, "default").run_state) or {}
+    assert st.get("phase") != "done"
+    _post(server, "/api/delete", {"project": pid, "confirm": pid})
+    assert not ArticlePaths(pid, "default").root.exists()
+    # Unknown id after delete
+    with pytest.raises(urllib.error.HTTPError) as ei:
+        _post(server, "/api/delete", {"project": pid, "confirm": pid})
+    assert ei.value.code in (400, 404)
+
+
 def test_review_records_instruction(server):
     pid = _finished_project()
     _post(server, "/api/review", {"project": pid, "unit": 1, "instruction": "tighter"})
@@ -250,3 +317,13 @@ def test_telemetry_records_carry_node(tmp_brain, fake_llm):
     assert getattr(llm._tl_ctx, "node", None) == "critic"
     cfg.model_for("writer")
     assert llm._tl_ctx.node == "writer"
+
+
+def test_dashboard_inline_handlers_keep_their_quotes(server):
+    """A JS string inside onclick="…" must have its quotes escaped: unescaped, the attribute ends
+    at the first one, and opening or deleting a project from the list silently did nothing."""
+    with urllib.request.urlopen(server + "/", timeout=30) as r:
+        page = r.read().decode("utf-8")
+    assert "idJs=esc(JSON.stringify(p.id))" in page
+    assert "onclick=\"go('piece',${idJs})\"" in page
+    assert '<h2>${esc(title)}</h2>' in page   # project titles are model output

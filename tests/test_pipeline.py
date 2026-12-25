@@ -27,7 +27,10 @@ def test_end_to_end_completes(tmp_brain, fake_llm):
     state = orchestrator.run(cfg, "u", bid, log=_silent)
 
     assert state["phase"] == "done"
+    assert state.get("mode") == "book" or orchestrator.status("u", bid).get("mode") == "book"
     paths = BookPaths(bid, "u")
+    st0 = brain.read_json(paths.run_state) or {}
+    assert st0.get("mode") == "book"
     assert paths.ch(1).exists()
     assert paths.ch_summary(1).exists()
     assert paths.manuscript.exists()
@@ -35,6 +38,33 @@ def test_end_to_end_completes(tmp_brain, fake_llm):
     assert "character" in orchestrator.memory_summary("u", bid).lower()
     # learner produced at least one skill
     assert list(brain.skills_dir("u").glob("*.md"))
+
+
+def test_book_mid_unit_pause_after_write(tmp_brain, fake_llm, monkeypatch):
+    """Web/TUI Pause during chapter draft must stop before commit (resumable)."""
+    from writingagent import nodes
+    from writingagent.orchestrator import book as book_mod
+
+    cfg, settings = load_config(), load_settings()
+    bid = orchestrator.start_book(cfg, settings, "u", "abstract", _chosen(), "bkpause", 1, 1,
+                                  autonomous=True)
+    control = type("C", (), {"pause": False, "take_manual": lambda self: False})()
+    orig = nodes.write_chapter
+
+    def _write_then_pause(*a, **k):
+        out = orig(*a, **k)
+        control.pause = True
+        return out
+
+    monkeypatch.setattr(book_mod.nodes, "write_chapter", _write_then_pause)
+    state = orchestrator.run(cfg, "u", bid, log=_silent, control=control)
+    assert state["phase"] != "done"
+    assert state["committed"] == 0
+    paths = BookPaths(bid, "u")
+    assert not paths.ch(1).exists()
+    state2 = orchestrator.run(cfg, "u", bid, log=_silent)
+    assert state2["phase"] == "done"
+    assert paths.ch(1).exists()
 
 
 def test_escalation_review_resume(tmp_brain, fake_llm, monkeypatch):

@@ -7,7 +7,7 @@ import sys
 from .. import brain, orchestrator, ui
 from .. import skills as skills_mod
 from ..brain import ArticlePaths, BookPaths
-from ._common import _console, _paths_for, _print_diff, _project_word_count, _resolve_book
+from ._common import _at_terminal, _console, _paths_for, _print_diff, _project_word_count, _resolve_book
 
 __all__ = [
     "cmd_run", "cmd_status", "cmd_review", "cmd_revise", "cmd_versions", "cmd_brief",
@@ -99,7 +99,7 @@ def cmd_revise(args, cfg, settings, uid):
     book_id = _resolve_book(uid, args.book_id)
 
     confirm = None
-    if sys.stdin.isatty():
+    if _at_terminal():
         def confirm(old, new, summary):  # noqa: ARG001 - summary already logged upstream
             _print_diff(old, new)
             return ui.is_affirmative(input("\napply this revision? [Y/n] "), default=True)

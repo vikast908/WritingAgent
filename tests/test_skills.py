@@ -15,6 +15,28 @@ def test_load_index_default_shape(tmp_brain):
     assert idx == {"_baseline": {"chapters": 0, "first_pass": 0}, "skills": {}}
 
 
+def test_pin_required_skills_always_first(tmp_brain):
+    """no-ai-slop is pinned first even when retrieval returns other skills."""
+    skmod.seed_builtin("u")
+    pinned = skmod.pin_required_skills("u", [("other", "# Other\nbody")], limit=3)
+    assert pinned[0][0] == skmod.REQUIRED_SKILL
+    assert "other" in [n for n, _ in pinned]
+    # limit=1 still yields only the required skill
+    only = skmod.pin_required_skills("u", [("other", "x")], limit=1)
+    assert [n for n, _ in only] == [skmod.REQUIRED_SKILL]
+
+
+def test_seed_default_preferences_merge(tmp_brain):
+    """Defaults merge without wiping a user-added preference."""
+    brain.ensure_user("u")
+    brain.record_preference("u", "Always use Oxford commas.")
+    n = brain.seed_default_preferences("u")
+    assert n >= 1
+    texts = [p["text"] for p in brain.list_preferences("u")]
+    assert any("Oxford" in t for t in texts)
+    assert any("delve" in t.lower() or "binary" in t.lower() for t in texts)
+
+
 def test_record_chapter_updates_baseline_and_skill(tmp_brain):
     """Every chapter bumps the baseline; only applied skills get per-skill counters."""
     brain.ensure_user("u")

@@ -5,7 +5,7 @@ from __future__ import annotations
 import sys
 
 from .. import nodes, orchestrator, ui
-from ._common import _console, _spin
+from ._common import _at_terminal, _console, _spin
 from .export import _EXPORT_FORMATS, _resolve_formats, _run_exports
 
 __all__ = [
@@ -31,6 +31,17 @@ def _quick_research(settings, topic: str) -> str | None:
         return None
 
 
+def _answer(prompt: str, read=None) -> str:
+    """One line from the user. In a script the input can end early: that takes the default shown.
+    At a terminal, end-of-input (Ctrl-D) still means stop, so it never starts a paid run."""
+    try:
+        return (read or input)(prompt).strip()
+    except EOFError:
+        if _at_terminal():
+            raise
+        return ""
+
+
 def _ask_batch(console, intro: str, items: list[tuple[str, str]]) -> list[str]:
     """Show every question upfront, then collect answers one line at a time.
     `items` is [(question, default)]; an empty answer takes the default."""
@@ -43,7 +54,7 @@ def _ask_batch(console, intro: str, items: list[tuple[str, str]]) -> list[str]:
             console.print(f"  [{ui.GOLD}]{i}.[/] {escape(q)}{dflt}")
         console.print()
         for i, (_q, d) in enumerate(items, 1):
-            raw = console.input(f"  [{ui.GOLD}]{i} ›[/] ").strip()
+            raw = _answer(f"  [{ui.GOLD}]{i} ›[/] ", console.input)
             answers.append(raw or d)
     else:
         print("\n" + intro + "\n")
@@ -51,7 +62,7 @@ def _ask_batch(console, intro: str, items: list[tuple[str, str]]) -> list[str]:
             print(f"  {i}. {q}" + (f"  (default: {d})" if d else ""))
         print()
         for i, (_q, d) in enumerate(items, 1):
-            answers.append(input(f"  {i} > ").strip() or d)
+            answers.append(_answer(f"  {i} > ") or d)
     return answers
 
 
@@ -62,12 +73,12 @@ def _pick_approach(console, topic: str, items: list[str]) -> int:
         console.print(f"\n[bold {ui.GOLD}]Approaches[/] [dim]for: {escape(topic)}[/]")
         for i, it in enumerate(items, 1):
             console.print(f"  [{ui.GOLD}]{i}[/]  {escape(it)}")
-        raw = console.input("\n  [dim]pick an approach[/] [dim][1]:[/] ").strip()
+        raw = _answer("\n  [dim]pick an approach[/] [dim][1]:[/] ", console.input)
     else:
         print(f"\nApproaches for: {topic}")
         for i, it in enumerate(items, 1):
             print(f"  {i}  {it}")
-        raw = input("\n  pick an approach [1]: ").strip()
+        raw = _answer("\n  pick an approach [1]: ")
     try:
         idx = int(raw or "1")
     except ValueError:
@@ -130,7 +141,7 @@ def cmd_write(args, cfg, settings, uid):
     skills_mod.seed_builtin(uid)
     mode = settings.mode
     label = "Article topic" if mode == "article" else "Book idea"
-    topic = args.abstract or input(f"{label}: ").strip()
+    topic = args.abstract or _answer(f"{label}: ")
     if not topic:
         sys.exit("No topic provided.")
     console = _console()

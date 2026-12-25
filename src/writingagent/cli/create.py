@@ -6,7 +6,7 @@ import sys
 
 from .. import brain, nodes, orchestrator
 from ..brain import ArticlePaths, BookPaths
-from ._common import _spin
+from ._common import _at_terminal, _spin
 
 __all__ = [
     "cmd_new",
@@ -36,7 +36,7 @@ def _outline_gate(uid, project_id, abstract, create_fn, *, is_article, gate_on: 
     prose is written. Reviewing 6 headings costs the human 30 seconds; a bad outline
     costs the whole run. Enter accepts; 'r' regenerates; 'g' regenerates with guidance.
     Skipped for autonomous runs and non-interactive stdin (tests, pipes, CI)."""
-    if not gate_on or not sys.stdin.isatty():
+    if not gate_on or not _at_terminal():
         return project_id
     for _round in range(3):   # cap regenerations - the planner won't improve forever
         paths = ArticlePaths(project_id, uid) if is_article else BookPaths(project_id, uid)
@@ -79,7 +79,7 @@ def _cmd_new_book(args, cfg, settings, uid, abstract):
     book_id = _outline_gate(uid, _create(abstract), abstract, _create,
                             is_article=False, gate_on=not autonomous)
     print(f"\n[OK] Created book '{book_id}'.")
-    print(f"     Next: python writingagent.py run --book-id {book_id}")
+    print(f"     Next: writing-agent run --book-id {book_id}")
 
 
 def _cmd_new_article(args, cfg, settings, uid, abstract):
@@ -101,7 +101,7 @@ def _cmd_new_article(args, cfg, settings, uid, abstract):
     article_id = _outline_gate(uid, _create(abstract), abstract, _create,
                                is_article=True, gate_on=not autonomous)
     print(f"\n[OK] Created article '{article_id}'.")
-    print(f"     Next: python writingagent.py run --book-id {article_id}")
+    print(f"     Next: writing-agent run --book-id {article_id}")
 
 
 def _autonomous_value(args, settings) -> bool:

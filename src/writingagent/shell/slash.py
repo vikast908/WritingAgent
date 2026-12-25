@@ -1,12 +1,13 @@
 """The slash-command dispatcher (/help /model /provider /theme /use /set ...)."""
 from __future__ import annotations
 
+import os
 import shlex
 
 from .. import brain, ui
 from .. import skills as skills_mod
 from ..config import ModelConfig, Settings, save_settings
-from ..ui import ERR, GOLD, INK
+from ..ui import ERR, GOLD, INK, explain_error
 from ._const import _EXIT, _MODE_ALIASES, _SLASH_COMPLETIONS
 from .branding import _out, _section
 from .chat import _chat_respond, _compact_history
@@ -33,8 +34,34 @@ __all__ = [
 ]
 
 
+def _split_args(line: str) -> list[str]:
+    """Split a slash line on shell quoting rules, but never fail: slash arguments are often
+    plain prose, so an apostrophe ("/praise it's great") falls back to whitespace. On Windows
+    a backslash is a path separator, not an escape."""
+    lex = shlex.shlex(line, posix=True, punctuation_chars=False)
+    lex.whitespace_split = True
+    lex.commenters = ""
+    if os.name == "nt":
+        lex.escape = ""
+    try:
+        return list(lex)
+    except ValueError:
+        return line.split()
+
+
 def _handle_slash(line: str, console, cfg: ModelConfig, settings: Settings, state: dict) -> bool:
-    parts = shlex.split(line)
+    """Run one slash command; False means "exit the shell". A failing or interrupted command
+    is reported, never raised - it must not take the session (and its chat history) down."""
+    try:
+        return _run_slash(_split_args(line), console, cfg, settings, state)
+    except KeyboardInterrupt:
+        _out(console, f"\n[{ERR}]interrupted[/]")
+    except Exception as e:  # noqa: BLE001
+        _out(console, f"[{ERR}]error:[/] {explain_error(e) or f'{type(e).__name__}: {e}'}")
+    return True
+
+
+def _run_slash(parts: list[str], console, cfg: ModelConfig, settings: Settings, state: dict) -> bool:
     name = parts[0].lstrip("/").lower()
     rest = parts[1:]
     uid = state["uid"]

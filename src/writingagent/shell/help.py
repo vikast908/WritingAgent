@@ -28,26 +28,25 @@ def _command_help_rows(settings: Settings) -> list[tuple[str, str]]:
         new_desc = "start a book - idea → directions → plan + TOC"
     export_desc = "pdf · epub · html · docx · txt · md · all  (prompts if omitted)"
     rows = [
-        ("write --abstract \"...\"", "★ ask a few questions upfront, then autonomously "
-                                     "research → write → export a finished file"),
+        ("write --abstract \"...\"", "★ interview once, then research → write → export autonomously"),
         ("new --abstract \"...\"", new_desc + "  (then `run`)"),
-        ("run", "write it - draft · critique · humanise · commit per section" if is_article
-                else "write it - draft · critique · humanise · commit per chapter"),
-        ("status · review", "where the project stands · answer escalations"),
-        ("revise --chapter N ...", "rewrite one committed section/chapter to your instruction"),
-        ("brief · versions · eval", "the goal · draft history · quality scorecard"),
-        ("evidence", "thesis + sources ranked by influence → evidence_report.md (shareable proof)"),
-        ("seo [--keyword X]", "on-page audit + keyword/hashtag pack → seo_report.md"),
-        ("promote [--to fmt]", "X thread · LinkedIn · teaser · TL;DR + headlines → promo/"),
+        ("run", "draft · critique · humanise · commit per section" if is_article
+                else "draft · critique · humanise · commit per chapter"),
+        ("status · review", "project state · answer escalations"),
+        ("revise --chapter N ...", "rewrite one committed unit to your instruction"),
+        ("brief · versions · eval", "goal · draft history · quality scorecard"),
+        ("evidence", "thesis + influence-ranked sources → evidence_report.md"),
+        ("seo [--keyword X]", "on-page audit + keyword pack → seo_report.md"),
+        ("promote [--to fmt]", "X thread · LinkedIn · teaser · headlines → promo/"),
         ("tableread [--as \"...\"]", "skeptical-reader report on the finished piece"),
         ("read", "section (--chapter N) · --summary · --manuscript" if is_article
                  else "chapter (--chapter N) · --summary · --manuscript"),
         ("export [fmt ... | all]", export_desc),
-        ("web", "open the local browser dashboard (Studio · telemetry · artifacts)"),
-        ("memory · skills · list", "canon & timeline · craft skills · all projects"),
+        ("web", "open the app in your browser: write, read, edit, export"),
+        ("memory · skills · list", "canon · craft skills · all projects"),
         ("delete [--yes]", "permanently delete a project"),
-        ("/mode book", "switch to book mode (chapters, novel/nonfiction)") if is_article
-        else ("/mode article", "switch to article mode (single long-form piece)"),
+        ("/mode book", "book mode (multi-chapter)") if is_article
+        else ("/mode article", "article mode (one long piece)"),
     ]
     return rows
 
@@ -88,19 +87,19 @@ def _features_table(console, settings: Settings) -> None:
 # Live-toggleable feature booleans for the interactive /features grid. Mirrors
 # the static table above; (settings attribute, label, one-line description).
 _FEATURE_KEYS = [
-    ("humanize",          "humanize",    "strip AI tells from prose (em-dashes, AI phrasing)"),
-    ("use_researcher",    "researcher",  "web search per unit - real facts + inline citations"),
-    ("deep_research",     "deep search", "multi-query fan-out + full-page fetch (needs researcher)"),
-    ("use_embeddings",    "embeddings",  "semantic skill retrieval (all-MiniLM-L6-v2, local)"),
-    ("use_images",        "images",      "free-licensed images (openverse, wikimedia, …) or generate; see /set image_source"),
-    ("article_cohesion",  "cohesion",    "whole-article smoothing pass before References"),
-    ("tournament_judge",  "tournament",  "best-of-N judge: pick the strongest divergent draft"),
+    ("humanize",          "humanize",    "strip AI tells (em-dashes, stock AI phrasing)"),
+    ("use_researcher",    "researcher",  "web search per unit: facts + inline citations"),
+    ("deep_research",     "deep search", "multi-query + full-page fetch (needs researcher)"),
+    ("use_embeddings",    "embeddings",  "semantic skill retrieval (local MiniLM)"),
+    ("use_images",        "images",      "free-licensed images or generate; /set image_source"),
+    ("article_cohesion",  "cohesion",    "whole-article smoothing before References"),
+    ("tournament_judge",  "tournament",  "best-of-N: pick the strongest divergent draft"),
     ("verify_claims",     "verify",      "check each cited claim against its source"),
-    ("table_read",        "table read",  "skeptical whole-piece reader pass (articles)"),
-    ("table_read_revise", "reader-loop", "autonomous: apply the reader's top fix as one revision"),
-    ("skill_duels",       "skill duels", "A/B-test learned skills (one extra draft) - causal efficacy"),
-    ("skill_distill",     "distill",     "retire near-duplicate skills so retrieval stays sharp"),
-    ("watch_blocking",    "watch-block", "watch-list blocks clear violations (off = advisory only)"),
+    ("table_read",        "table read",  "skeptical whole-piece pass (articles)"),
+    ("table_read_revise", "reader-loop", "apply the reader's top fix as one revision"),
+    ("skill_duels",       "skill duels", "A/B-test each skill against its absence"),
+    ("skill_distill",     "distill",     "retire near-duplicate skills"),
+    ("watch_blocking",    "watch-block", "watch-list blocks clear violations (off = advisory)"),
 ]
 
 

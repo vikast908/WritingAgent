@@ -599,7 +599,7 @@ def run_with_dashboard(cfg, uid: str, book_id: str, console, *, force: bool = Fa
             c = (ch or "").lower()
             if ch == "\x1b" or c == "p":
                 controls.request_pause()
-                dash.note = "⏸ pausing after this unit finishes — Ctrl-C to stop now"
+                dash.note = "⏸ pausing after this step - Ctrl-C to stop now"
             elif c == "m":
                 controls.request_manual()
                 dash.note = "✎ manual review from the next unit"

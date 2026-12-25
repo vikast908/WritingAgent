@@ -30,6 +30,17 @@ def slugify(text: str) -> str:
     return s
 
 
+def unique_project_id(uid: str, base: str) -> str:
+    """`base`, or `base-2`, `base-3`, ... when that project already exists, so a second
+    piece with the same title never overwrites the first. For derived ids only - an id the
+    caller chose explicitly is used as given."""
+    taken = {pid for pid, _type in list_projects(uid)}
+    pid, n = base, 2
+    while pid in taken:
+        pid, n = f"{base}-{n}", n + 1
+    return pid
+
+
 def is_safe_id(s: str) -> bool:
     """A project/user id that stays within the brain dir (no traversal, no abs path).
     Non-string input (e.g. a settings value YAML parsed as an int) is simply unsafe,
@@ -67,6 +78,33 @@ def ensure_user(uid: str = "default") -> Path:
     return d
 
 
+def seed_default_preferences(uid: str = "default") -> int:
+    """Install no-ai-slop standing preferences + watch list as durable defaults.
+
+    - Preferences: merge any missing default lines (never drops user-added prefs).
+      Defaults come from ``slop.DEFAULT_PREFERENCES`` (petergyang/no-ai-slop).
+    - Watch list: written only when missing/empty so user edits stick.
+
+    Returns how many *new* preference lines were added.
+    """
+    from . import slop
+    ensure_user(uid)
+    entries = _parse_preferences(uid)
+    have = {e[0].lower() for e in entries}
+    added = 0
+    # Prepend missing defaults so the no-ai-slop contract sits at the top.
+    missing = [p for p in slop.DEFAULT_PREFERENCES if p.lower() not in have]
+    if missing:
+        for p in reversed(missing):
+            entries.insert(0, [p, 1])
+            added += 1
+        _write_preferences(uid, _cap_preferences(entries))
+    watch_path = watch_list(uid)
+    if not (read_text(watch_path) or "").strip():
+        write_text(watch_path, slop.DEFAULT_WATCH_LIST)
+    return added
+
+
 def user_profile(uid: str = "default") -> Path:
     return user_dir(uid) / "profile.md"
 
@@ -87,7 +125,7 @@ def user_preferences(uid: str = "default") -> Path:
     return user_dir(uid) / "prefs" / "preferences.md"
 
 
-_PREF_CAP = 30   # keep the newest N standing preferences; recurring ones reinforce and stay
+_PREF_CAP = 30   # keep the newest N user-added preferences; recurring ones reinforce and stay
 
 
 def _parse_preferences(uid: str) -> list[list]:
@@ -105,6 +143,21 @@ def _parse_preferences(uid: str) -> list[list]:
         if base:
             entries.append([base, cnt])
     return entries
+
+
+def _cap_preferences(entries: list[list]) -> list[list]:
+    """Keep the newest _PREF_CAP preferences the USER added. Shipped defaults don't count
+    toward the cap, so seeding them can never push the user's own entries out."""
+    from . import slop
+    defaults = {p.lower() for p in slop.DEFAULT_PREFERENCES}
+    kept, mine = [], 0
+    for e in entries:
+        if e[0].lower() not in defaults:
+            mine += 1
+            if mine > _PREF_CAP:
+                continue
+        kept.append(e)
+    return kept
 
 
 def _write_preferences(uid: str, entries: list[list]) -> None:
@@ -130,7 +183,7 @@ def record_preference(uid: str = "default", text: str = "") -> None:
             entries.insert(0, hit)          # reinforce + surface
         else:
             entries.insert(0, [text, 1])
-        _write_preferences(uid, entries[:_PREF_CAP])
+        _write_preferences(uid, _cap_preferences(entries))
     except Exception:  # noqa: BLE001 - never let a learning write break a run
         pass
 

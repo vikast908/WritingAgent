@@ -513,13 +513,14 @@ def markdown_to_txt(md_text: str, out_path, title: str = "Article") -> Path:
     text = re.sub(r"^#{1,6}\s+", "", text, flags=re.MULTILINE)
     # bold / italic
     text = re.sub(r"\*{1,2}([^*]+)\*{1,2}", r"\1", text)
-    text = re.sub(r"_{1,2}([^_]+)_{1,2}", r"\1", text)
+    # underscores only count as emphasis at word edges (max_run_tokens is an identifier)
+    text = re.sub(r"(?<!\w)_{1,2}([^_]+)_{1,2}(?!\w)", r"\1", text)
     # inline code
     text = re.sub(r"`([^`]+)`", r"\1", text)
+    # images → empty (before links, whose pattern also matches an image's [alt](url))
+    text = re.sub(r"!\[[^\]]*\]\([^)]+\)", "", text)
     # links → just the label
     text = re.sub(r"\[([^\]]+)\]\([^)]+\)", r"\1", text)
-    # images → empty
-    text = re.sub(r"!\[[^\]]*\]\([^)]+\)", "", text)
     # html tags
     text = re.sub(r"<[^>]+>", "", text)
     # collapse 3+ blank lines to 2

@@ -87,7 +87,8 @@ where = ["src"]
 # modules - packages.find alone would drop them.
 writingagent = ["resources/gold/*.md", "resources/personas/*.md",
                 "resources/models.yaml", "resources/seeds/skills/*.md",
-                "webui/static/*.html"]
+                "resources/sample/*.md", "resources/sample/images/*.svg",
+                "webui/static/*.html", "webui/static/fonts/*.woff2", "webui/static/fonts/*.txt"]
 
 [tool.ruff]
 line-length = 110

@@ -24,6 +24,11 @@ own machine. A few properties are worth understanding:
   auto-execution - the human must type them: `delete` (irreversible data loss) and `/user`
   (switches tenant/identity). Project/user ids are validated and deletes are confined to
   the brain directory.
+- **Web dashboard:** `writing-agent web` binds to 127.0.0.1 and has no login, so never expose
+  it on a network. Because any website open in your browser can reach localhost, the server
+  refuses changes that the browser marks as coming from another site (`Sec-Fetch-Site`).
+  Browsers that don't send that header are not covered, and neither is DNS rebinding,
+  because the server accepts any `Host` name so that reverse proxies keep working.
 - **Generated content:** manuscripts and SVG diagrams come from an LLM. Exported HTML is
   sanitized (script/iframe/event handlers stripped), but treat generated output as
   untrusted if you publish it.

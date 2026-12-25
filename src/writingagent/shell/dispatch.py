@@ -210,6 +210,17 @@ def _dispatch_command(argv: list[str], console, cfg, settings, state, *,
         on_extras(line)
         return
 
+    user = args.user if args.user != settings.default_user else state["uid"]
+    if first == "delete" and getattr(args, "name", None) and args.book_id is None:
+        # `delete <name>` means THAT project. Resolve it before the active-project default
+        # below can claim the command; an unclear name deletes nothing.
+        pid, cands = brain.resolve_project(user, args.name)
+        if not pid:
+            hint = f" [dim]- did you mean: {' · '.join(cands)}[/]" if cands else ""
+            _out(console, f"[{ERR}]no project matches '{args.name}'[/]{hint}")
+            return
+        args.book_id = pid
+
     # `new`/`write` CREATE a project, so they must never inherit the active id.
     creates_project = first in ("new", "write")
     if getattr(args, "book_id", None) is None:
@@ -219,7 +230,6 @@ def _dispatch_command(argv: list[str], console, cfg, settings, state, *,
                 return
         if state.get("book") and not creates_project:
             args.book_id = state["book"]
-    user = args.user if args.user != settings.default_user else state["uid"]
     projects_before = ({p[0] for p in brain.list_projects(user)}
                        if creates_project else None)
     try:
@@ -254,6 +264,8 @@ def _dispatch_command(argv: list[str], console, cfg, settings, state, *,
                 _out(console, "[dim]kept — nothing deleted[/]")
         else:
             commands[args.command](args, cfg, settings, user)
+            if first == "delete" and state.get("book") == args.book_id and user == state["uid"]:
+                state["book"] = None
         # After new/write, make the freshly created project active.
         if projects_before is not None:
             fresh = [p[0] for p in brain.list_projects(user)

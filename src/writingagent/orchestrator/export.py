@@ -48,10 +48,11 @@ def repolish_manuscript(uid: str, project_id: str, settings, *, log=print):
     mid-article reference dumps, optionally strips inline [N] markers, and de-dupes
     figures (drops the model's 'Figure N.N' caption-headings and a redundant embedded
     SVG when a rendered diagram is already present). Returns the manuscript path."""
-    from .. import polish
+    from .. import polish, registers
     paths = ArticlePaths(project_id, uid)
     if not paths.run_state.exists():
         raise FileNotFoundError(f"'{project_id}' is not an article (re-polish is article-only).")
+    state = brain.read_json(paths.run_state) or {}
     md = brain.read_text(paths.manuscript)
     if not md:
         raise FileNotFoundError(f"No manuscript for '{project_id}'.")
@@ -65,10 +66,13 @@ def repolish_manuscript(uid: str, project_id: str, settings, *, log=print):
     body = polish.dedupe_figures(body)
     body = polish.strip_reference_dumps(body)
 
-    unique = _unique_sources(paths)
+    # Same citation style production used, so a re-polish can't restyle (or add) the list.
+    cite_style = state.get("citation_style") or registers.get(state.get("register")).citation_style
+    unique = [] if cite_style == "none" else _unique_sources(paths)
     refs_md = ""
     if unique and getattr(settings, "rank_references", True):
-        refs_md = polish.build_references(polish.score_sources(unique, body, keywords))
+        refs_md = polish.build_references(polish.score_sources(unique, body, keywords),
+                                          style=cite_style)
     elif unique:
         refs_md = "\n".join(["## References", ""]
                             + [f"{i}. [{s.get('title', 'Source')}]({s.get('url', '')})"
@@ -189,6 +193,8 @@ def build_promo_pack(cfg, uid: str, project_id: str, *, formats=None,
     title = m.group(1).strip() if m else title
     thesis = brain.read_text(root / "thesis.md") or ""
     saved = brain.read_json(root / "keywords.json")
+    if saved and keyword and keyword.strip().lower() != (saved.get("primary") or "").lower():
+        saved = None   # an explicitly requested keyword beats the saved pack
     pack = (S.KeywordPack(**saved) if saved
             else seo.keyword_pack(cfg, title, thesis, md, explicit_primary=keyword))
     promo = root / "promo"

@@ -1,14 +1,21 @@
-"""WCAG 2.2 AA contrast enforcement for the Editorial Design System (docs/design.md).
+"""WCAG 2.2 AA contrast enforcement for the design system (docs/design.md).
 
 The design manifest promises specific contrast ratios for its core foreground/background
 pairs; this test computes them so a color change that drops a required pair below its
 floor fails in CI instead of shipping. Body text ≥ 4.5:1, large/UI graphics ≥ 3:1.
 """
-from writingagent import ui
+from pathlib import Path
 
-PAPER = "#faf8f4"          # semantic.color.paper (light)
-DARK_SURFACE = "#1c1b19"   # semantic.color.surface (dark)
-PARCH = "#e6ddc9"          # TUI body parchment
+from writingagent import ui, webui
+
+MARK = "#ffe32e"           # the marker
+INK, PAPER, WALL = "#17191d", "#ffffff", "#e9ebee"                 # light
+DARK_INK, DARK_SURFACE, DARK_WALL = "#f0f2f5", "#16181c", "#0a0b0d"   # dark
+
+
+def _mix(fg: str, bg: str, a: float) -> str:
+    f, b = (([int(c.lstrip("#")[i:i + 2], 16) for i in (0, 2, 4)]) for c in (fg, bg))
+    return "#" + "".join(f"{round(x * a + y * (1 - a)):02x}" for x, y in zip(f, b, strict=True))
 
 
 def _lum(hex_: str) -> float:
@@ -29,35 +36,39 @@ def test_contrast_helper_matches_known_values():
     assert round(_ratio("#ffffff", "#ffffff"), 1) == 1.0
 
 
-def test_text_hierarchy_on_paper_is_body_safe():
-    # every text tier that carries information is ≥ 4.5:1 on paper
-    assert _ratio("#252527", PAPER) >= 4.5      # text-primary (~14.4)
-    assert _ratio("#575657", PAPER) >= 4.5      # text-secondary (~6.3)
-    assert _ratio("#6b6a6a", PAPER) >= 4.5      # text-tertiary (~4.62)
+def test_text_hierarchy_is_body_safe():
+    for wall in (PAPER, WALL):                  # ink at 100 / 78 / 66 % on the sheet and the wall
+        assert _ratio(INK, wall) >= 4.5
+        assert _ratio(_mix(INK, wall, .78), wall) >= 4.5
+        assert _ratio(_mix(INK, wall, .66), wall) >= 4.5
+    for wall in (DARK_SURFACE, DARK_WALL):
+        assert _ratio(DARK_INK, wall) >= 4.5
+        assert _ratio(_mix(DARK_INK, wall, .66), wall) >= 4.5
 
 
-def test_accent_and_status_on_paper():
-    assert _ratio("#a3341f", PAPER) >= 4.5      # manuscript-red accent (~6.45)
-    assert _ratio("#2f7d5a", PAPER) >= 4.5      # success (~4.71)
-    assert _ratio("#a85f1e", PAPER) >= 4.5      # warning (~4.58)
-    assert _ratio("#c23b2b", PAPER) >= 4.5      # error (~5.01)
-    assert _ratio("#3f6f78", PAPER) >= 4.5      # info (~5.27)
+def test_marker_carries_ink_never_the_other_way_round():
+    assert _ratio(INK, MARK) >= 7               # button labels, highlighted words, the logo
+    assert _ratio(MARK, DARK_SURFACE) >= 7      # in dark mode the marker is also the accent text
+    # On white the marker is a fill. It must never be used as a text color there (design.md).
+    assert _ratio(MARK, PAPER) < 3
 
 
-def test_dark_mode_accent_on_dark_surface():
-    assert _ratio("#d8664c", DARK_SURFACE) >= 4.5   # dark accent (~4.86)
+def test_status_colors_on_their_surface():
+    for c in ("#1b7a4b", "#9a5b00", "#c2281d", "#2f6690"):       # success, warning, error, info
+        assert _ratio(c, PAPER) >= 4.5
+    for c in ("#4cc38a", "#f0a34a", "#ff7a6b", "#7fb4dd"):
+        assert _ratio(c, DARK_SURFACE) >= 4.5
 
 
-def test_interactive_borders_meet_the_3to1_ui_floor():
-    assert _ratio("#958680", PAPER) >= 3.0      # light control border (~3.30)
+def test_web_app_uses_these_values():
+    css = (Path(webui.__file__).parent / "static" / "index.html").read_text(encoding="utf-8")
+    for token in (f"--mark:{MARK}", f"--bg:{PAPER}", f"--sidebar:{WALL}", f"--fg:{INK}",
+                  f"--bg:{DARK_SURFACE}", f"--sidebar:{DARK_WALL}", f"--fg:{DARK_INK}"):
+        assert token in css, token
 
 
-def test_brass_is_large_text_only_not_body():
-    # brass fails AA for body text on paper (design.md: rules/large/decorative only)
-    assert _ratio("#b0812f", PAPER) < 4.5
-
-
-def test_tui_editorial_accent_is_readable_on_parchment():
-    # the migrated TUI default accent (manuscript red) clears the UI/large-text floor
-    assert _ratio(ui.THEMES["editorial"]["GOLD"], PARCH) >= 3.0
-    assert ui.THEMES["editorial"]["GOLD"].lower() == "#a3341f"   # migration landed
+def test_tui_editorial_palette_is_readable_on_a_dark_terminal():
+    theme = ui.THEMES["editorial"]
+    assert theme["GOLD"].lower() == MARK
+    for key in ("GOLD", "GOLD_HI", "INK", "PARCH", "ERR", "ON_CLR"):
+        assert _ratio(theme[key], "#0c0c0c") >= 4.5, key

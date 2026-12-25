@@ -4,6 +4,84 @@ Verification log for recent sessions (newest first). The living suite is `tests/
 (run `pytest -q` with `WRITINGAGENT_FAKE=1`); this file records what was executed,
 where, and what it proved.
 
+## 2026-12-25 (latest): new identity, docs, README
+
+Fake mode on Windows, py3.13. No paid model was used.
+
+| Check | How | Result |
+|---|---|---|
+| Full offline suite | four parallel parts | **670 passed, 1 skipped**; `ruff` clean |
+| App contrast | every visible text node, 11 themes x light/dark x 8 screens, plus first run and 320/375/768px | all at 4.5:1 or more (the active menu label is measured against its pill: lowest 5.58:1); no sideways scroll |
+| Docs site | 30 pages x light/dark x 375/1366px | no overflow, no text under 4.5:1 after fixing "Ctrl K" and "Beta"; 0 broken links or anchors |
+| Settings page | script against `config.py` | 59 of 59 documented with the right defaults |
+| design.md | every token reference resolved, contrast figures computed | ok |
+| README | GitHub-style and PyPI renderers, local files and anchors | nothing missing; no relative links left after the release step |
+| Package 0.5.0 | wheel installed in a clean venv: `write`, `export`, `web` | works; found and fixed `write < NUL` crashing on Windows |
+| Gradio demo | built with the new theme | builds; not looked at in a browser |
+
+Not checked: the release workflow on GitHub, a real-key run, Safari, Firefox, a screen reader.
+
+## 2026-12-25 (later): simpler choices + new dashboard (plan §27)
+
+Fake mode on Windows, py3.13. Nothing here used a paid model, so it says nothing about writing quality.
+
+| Check | How | Result |
+|---|---|---|
+| Full offline suite | `py -3.13 -m pytest -o addopts="" -q` | **669 passed, 1 skipped** (28 new in `tests/test_web_piece.py`, 6 in `tests/test_audit_regressions.py`) |
+| Lint / types | `ruff check .` / `mypy` | clean / 68 errors (baseline: 76) |
+| New regression tests against the original source | `test_approved_escalation_keeps_its_sources` (two sections, approve both, finish, read the References), `test_web_openrouter_key_check_asks_about_the_key`, `test_write_in_a_script_takes_the_defaults` | the failing cases fail there and pass here; the valid-key and Ctrl-D cases are guards and pass on both |
+| Documented commands | `write --abstract "test"` in fake mode, `web`, and `--help` for run, promote, revise, polish, produce, new | work; `run --force` and `promote --keyword` exist |
+| plan.md §27 against the code | script: preset table, standard = shipped defaults, six voices, function and file names | all match |
+| Wheel | `python -m build --wheel` from a copy | contains the sample and the serif font (0.4.1 on PyPI lacks the font) |
+| Whole flow, real browser | Playwright with a slowed fake writer: topic, angle, live draft, source popover, edit, keep, restore, history, export dialog | works, no script errors |
+| Review, pause | a section forced to escalate, sent back with a note; a book paused and continued | both finish |
+| Bad key | an invalid OpenRouter key on the first-run form | refused, not saved |
+| Contrast | every visible text node, 11 themes x light/dark x 6 screens | one color failed (dark editorial accent, 4.26:1); lifted, now 4.77:1 on source chips and 4.85:1 on tiles, re-measured for those pairs only |
+| Layout | 320, 390, 768, 1024, 1440px, 7 screens | no sideways scroll |
+| Touch | emulated phone: tap a paragraph, pencil, edit box | works |
+
+Not checked: a run on a real key in the new UI, connecting to a real provider with a valid key, a
+screen reader, Safari and Firefox.
+
+## 2026-12-25: reliability pass + dashboard redesign
+
+Decisions are in `plan.md` §15 (reliability-pass invariants) and §25 (look); the list of fixes is in
+`CHANGELOG.md` (Unreleased).
+
+| Check | How | Result |
+|---|---|---|
+| Full offline suite | `py -3.13 -m pytest -o addopts="" -q` (Windows, py3.13, fake mode) | **635 passed, 1 skipped** (baseline: 1 failed, 1 skipped) |
+| Lint | `ruff check .` | clean (baseline: 6 errors) |
+| Types (not configured in the repo) | `mypy src/writingagent --ignore-missing-imports` | 74 errors, all old (baseline: 76) |
+| Build | `python -m build` from a copy of the tree | sdist + wheel built; the wheel contains the SPA |
+| Regression tests prove the bugs | the new tests against the original source | 61 of 62 fail there; the other guards reverse proxies and passes on both |
+| Cross-site POST, real browser | a page on another port and on another host name posts to `/api/settings` | both 403, setting unchanged; the dashboard itself gets 200 |
+| Dashboard, real browser | Playwright, fake mode: plan → start → live run → read → delete from the list | works, no console errors |
+| Contrast | every visible text node, 11 themes × light/dark × 7 views (11,060 samples) | all ≥ 4.5:1 (3:1 for large text) except the live-run badge in some themes, fixed afterwards with the same mix as the accent chips; badge not re-measured |
+| Responsive | 320, 390, 768, 1024, 1440px, every view | no sideways page scroll |
+| Motion | foreground tab, 1440px | ~200 fps, worst frame 30 ms on load; reduced motion shows final states |
+
+Each P0 item and its regression tests (`tests/test_audit_regressions.py` unless noted):
+
+| P0 item | Tests |
+|---|---|
+| 1 `delete <name>` | `test_shell_delete_by_name_spares_the_active_project`, `test_shell_delete_prompt_names_the_requested_project` |
+| 2 cross-site posts, ids | `test_web_rejects_cross_site_posts`, `test_web_rejects_unsafe_project_and_user_ids` |
+| 3 revise, produce | `test_revising_a_finished_book_updates_its_manuscript`, `test_explicit_produce_reassembles_an_edited_book` |
+| 4 token budget | `test_gather_propagates_budget_exceeded`, `test_book_budget_pause_in_production_keeps_front_matter`, `test_article_budget_pause_in_cohesion_pass` |
+| 5 same title | `test_same_title_does_not_overwrite_an_existing_project` |
+| 6 LLM client | `test_changing_the_key_rebuilds_the_client`, `test_client_survives_a_reset_from_another_thread` |
+| 7 demo keys | `test_disconnect_keeps_the_turn_and_clears_the_key` (test_web.py) |
+| 8 LLM replies | `test_response_without_choices_is_retried`, `test_extract_json_keeps_code_fences_inside_strings`, `test_retry_after_is_bounded` |
+| 9 config files | `test_string_settings_round_trip`, `test_wrong_typed_setting_falls_back_instead_of_crashing`, `test_model_slug_with_yaml_syntax_round_trips`, `test_save_settings_creates_the_config_dir`, `test_interrupted_save_keeps_the_old_file` |
+| 10 shell input, .env | `test_slash_command_with_an_apostrophe_does_not_crash`, `test_failing_slash_command_keeps_the_shell_alive`, `test_slash_path_keeps_windows_backslashes`, `test_env_key_write_never_discards_an_unreadable_env`, `test_pasted_key_with_a_line_break_adds_no_env_lines` |
+| 11 reviews | `test_approved_escalation_commits_in_the_projects_register`, `test_agentic_final_consolidation_review_can_be_forced_past`, `test_record_instruction_rejects_an_unknown_project` |
+| 12 web jobs and data | `test_web_events_always_deliver_done`, `test_web_done_event_is_never_missed_by_a_reader`, `test_web_state_reads_jobs_under_the_lock`, `test_web_deleting_a_running_project_leaves_no_ghost`, `test_web_blocks_new_runs_until_a_deleted_one_stops`, `test_web_resume_applies_the_chosen_provider`, `test_web_share_and_evals_for_books`, `test_web_review_of_an_unknown_project_is_404` |
+| 13 API | `test_agent_settings_apply_to_the_run_budget`, `test_write_returns_paused_result_when_nothing_to_export` |
+| 14 preferences, skills, export | `test_seeding_defaults_never_drops_user_preferences`, `test_duel_never_holds_out_the_required_skill`, `test_repolish_keeps_the_projects_citation_style`, `test_repolish_adds_no_references_when_style_is_none`, `test_promote_keyword_overrides_the_saved_pack`, `test_txt_export_drops_images_and_keeps_identifiers` |
+| 15 prompt, theme | `test_plain_prompt_shows_article_status`, `test_theme_switch_reaches_every_shell_module` |
+| 16 project list clicks | `test_dashboard_inline_handlers_keep_their_quotes` (test_webui.py) |
+
 ## 2026-07-16 (session 16): review-driven fix sweep
 
 A full-codebase review (redundancy · mismatches · optimization) across every subsystem, then a

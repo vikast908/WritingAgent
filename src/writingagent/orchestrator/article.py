@@ -31,6 +31,7 @@ from .common import (
     _manuscript_section_bodies,
     _mark_escalated,
     _merge_fix_notes,
+    _pause_requested,
     _record_author,
     _record_preference,
     _register_sources,
@@ -40,10 +41,12 @@ from .common import (
     _research_brief_prefix,
     _revise_weakest_unit,
     _run_learner,
+    _save_claim_checks,
     _save_version,
     _strip_section_prefix,
     _svg_diagram_figure,
     _verify_claims_gate,
+    _with_author_context,
     _with_intake,
     _writer_tool_runner,
     reconcile_unit_images,
@@ -89,21 +92,14 @@ def start_article(
         intake = (intake.rstrip() + "\n\n" + seo_line) if intake else seo_line
     brain.ensure_user(uid)
     _record_author(uid, author)
-    # Standing author context (Memory -> Profile): threaded into the intake so EVERY piece is
-    # written with the author's background/audience in mind - previously the profile only fed
-    # the byline. Drops a leading `name:` metadata line (that's for authorship, not prose).
-    _prof = (brain.read_text(brain.user_profile(uid)) or "").strip()
-    _prof = "\n".join(_l for _l in _prof.splitlines() if not _l.strip().lower().startswith("name:")).strip()
-    if _prof:
-        _ac = "AUTHOR CONTEXT (keep in mind throughout - who this is for and by): " + " ".join(_prof.split())
-        intake = (intake.rstrip() + "\n\n" + _ac) if intake else _ac
+    intake = _with_author_context(uid, intake)
     # Register/field (plan §22): inferred from the editorial angle unless pinned in settings.
     register = registers.infer(chosen.angle if chosen else "", "article",
                                explicit=getattr(settings, "register", ""))
     outline = nodes.build_article_outline(
         cfg, _with_intake(abstract, intake), chosen, num_sections,
         structure=fields.resolve(register, getattr(settings, "field", "")))
-    article_id = article_id_override or brain.slugify(outline.title)
+    article_id = article_id_override or brain.unique_project_id(uid, brain.slugify(outline.title))
     paths = ArticlePaths(article_id, uid).ensure()
 
     brain.write_json(paths.angle_json, chosen.model_dump())
@@ -189,7 +185,7 @@ def _run_article(cfg, paths: ArticlePaths, state, outline, *, force, log, ask=No
                         research_on=bool(state.get("use_researcher")), has_canon=(n > 1),
                         draft=lambda extra, _pf=pf, _n=n: _process_article_section(
                             cfg, paths, outline, state, _n, log,
-                            prefetched=_pf, ask=ask, extra_context=extra),
+                            prefetched=_pf, ask=ask, extra_context=extra, control=control),
                         research=lambda q, _sec=section: agentic.unit_research_article(
                             cfg, outline, _sec, q, log),
                         read_canon=lambda q, _n=n: _assemble_article_context(paths, _n),
@@ -197,7 +193,9 @@ def _run_article(cfg, paths: ArticlePaths, state, outline, *, force, log, ask=No
                     outcome = agentic.run_unit(cfg, state, ops=ops, log=log)
                 else:
                     outcome = _process_article_section(cfg, paths, outline, state, n, log,
-                                                       prefetched=pf, ask=ask)
+                                                       prefetched=pf, ask=ask, control=control)
+                if outcome == "pause":
+                    return state
                 if outcome == "escalate":
                     _mark_escalated(state, paths, "section",
                                     f"[!] Section {n} escalated. Resolve with `review` then `run`.", log)
@@ -268,7 +266,8 @@ def _article_run_ops(cfg, paths: ArticlePaths, outline, prefetch, pool, log, ask
             paths=paths, unit_label=f"sec{n:02d}",
             research_on=bool(state.get("use_researcher")), has_canon=(n > 1),
             draft=lambda extra, _pf=pf, _n=n: _process_article_section(
-                cfg, paths, outline, state, _n, log, prefetched=_pf, ask=ask, extra_context=extra),
+                cfg, paths, outline, state, _n, log, prefetched=_pf, ask=ask,
+                extra_context=extra, control=control),
             research=lambda q, _sec=section: agentic.unit_research_article(cfg, outline, _sec, q, log),
             read_canon=lambda q, _n=n: _assemble_article_context(paths, _n),
         )
@@ -276,6 +275,8 @@ def _article_run_ops(cfg, paths: ArticlePaths, outline, prefetch, pool, log, ask
         if outcome == "escalate":
             _mark_escalated(state, paths, "section",
                             f"[!] Section {n} escalated. Resolve with `review` then `run`.", log)
+            return "pause"
+        if outcome == "pause":
             return "pause"
         state["committed"] += 1
         state["current_section"] = n + 1
@@ -453,7 +454,8 @@ def _section_fetch(cfg, paths: ArticlePaths, outline, state, n, log) -> dict:
 
 
 def _process_article_section(cfg, paths: ArticlePaths, outline, state, n, log,
-                             prefetched=None, ask=None, extra_context=None) -> str:
+                             prefetched=None, ask=None, extra_context=None,
+                             control=None) -> str:
     llm.set_unit(f"sec{n:02d}")
     section = outline.sections[n - 1]
 
@@ -482,11 +484,17 @@ def _process_article_section(cfg, paths: ArticlePaths, outline, state, n, log,
     prefix = (extra_context.rstrip() + "\n\n") if extra_context else ""
     full_context = (prefix + context_prefix + article_context).strip() or None
 
-    skill_pairs = out.get("skills") or []
+    skill_pairs = skills_mod.pin_required_skills(
+        paths.uid, out.get("skills") or [], limit=4)
     skill_names = [name for name, _ in skill_pairs]
     skill_bodies = [body for _, body in skill_pairs]
     watch = brain.read_text(brain.watch_list(paths.uid))
     requirements = (state.get("intake") or "").strip() or None  # author's upfront answers
+    prefs = (brain.user_preferences_text(paths.uid) or "").strip()
+    if prefs:
+        pref_block = ("STANDING PREFERENCES (honor always — no-ai-slop + user taste):\n"
+                      + prefs)
+        requirements = (requirements.rstrip() + "\n\n" + pref_block) if requirements else pref_block
 
     # Per-section word target: the outline's per-section value, falling back to an
     # even share of the article-wide target.
@@ -567,8 +575,15 @@ def _process_article_section(cfg, paths: ArticlePaths, outline, state, n, log,
     _unit_tag = f"section_{n:02d}"
     _unit_desc = f'section {n}: "{section.heading}"'
     judge_note = ""
+    audits: dict[str, list[dict]] = {}   # draft text -> its claim checks
     log(f"\n== Section {n}: {section.heading} ==")
     for attempt in range(max_rev + 1):
+        # Live pause (web Pause / TUI esc): honor between attempts and after a write.
+        if _pause_requested(control):
+            if draft:
+                brain.write_text(paths.section_draft(n), draft)
+            log("[i] paused on request - resumable. Run again to continue.")
+            return "pause"
         if attempt == 0 and n_div > 1 and not base_draft:
             duel = None
             if state.get("skill_duels") and skill_pairs and not skeletons:
@@ -588,6 +603,10 @@ def _process_article_section(cfg, paths: ArticlePaths, outline, state, n, log,
             draft = _write(fix_notes, base_draft)
             _save_version(paths, _unit_tag, draft,
                           label="draft" if attempt == 0 else f"revision {attempt}")
+            if _pause_requested(control):
+                brain.write_text(paths.section_draft(n), draft)
+                log("[i] paused on request - resumable. Run again to continue.")
+                return "pause"
             log("   critiquing...")
             crit = _critique(draft)
         glimpse = _draft_glimpse(draft)
@@ -595,7 +614,7 @@ def _process_article_section(cfg, paths: ArticlePaths, outline, state, n, log,
             log(f'   · opens: "{glimpse}"')
         # Claim verification: cited claims the source doesn't support become BLOCKING
         # (turns the critic's `evidence` opinion into a structural check).
-        crit, verify_note = _verify_claims_gate(cfg, state, draft, source_text, crit, log)
+        crit, verify_note = _verify_claims_gate(cfg, state, draft, source_text, crit, log, audits)
         # Agentic fact-check panel (plan §21.10): before APPROVING, run an adversarial
         # N-voter audit over the same draft. A majority-refute blocks the approval this
         # attempt - the existing revision loop then handles it (bounded by max_rev, after
@@ -681,11 +700,17 @@ def _process_article_section(cfg, paths: ArticlePaths, outline, state, n, log,
                 "reason": "evidence gap", "result": f"+{len(brief)} chars"})
         base_draft = draft
 
+    if _pause_requested(control):
+        if draft:
+            brain.write_text(paths.section_draft(n), draft)
+        log("[i] paused on request - resumable. Run again to continue.")
+        return "pause"
     assert crit is not None and best is not None
     if approved_attempt >= 0 or state.get("autonomous"):
         draft, crit, first_pass = _finalize_unit(
             state, approved_attempt=approved_attempt, best=best, draft=draft,
             crit=crit, instruction=instruction, log=log)
+        checks = audits.get(draft)
         if state.get("craft_passes", True):   # surgical show-don't-tell / de-passive (plan §22)
             from .. import surgery
             draft = surgery.apply(cfg, draft, register)
@@ -694,6 +719,8 @@ def _process_article_section(cfg, paths: ArticlePaths, outline, state, n, log,
         draft = reconcile_unit_images(paths, n, f"sec{n:02d}", draft, images, log)
         _commit_section(cfg, paths, section, n, draft, skill_names, sources, first_pass,
                         log, humanize=bool(state.get("humanize")), register=register)
+        if checks is not None:
+            _save_claim_checks(paths, n, checks, sources)
         paths.section_draft(n).unlink(missing_ok=True)
         if agentic_on:   # label the controller's gather decisions with this unit's outcome (§21.11)
             from .. import agentic
@@ -702,6 +729,8 @@ def _process_article_section(cfg, paths: ArticlePaths, outline, state, n, log,
                                          "revised": instruction is not None})
         return "commit"
     _escalate(paths, n, crit, draft, state=state, unit="section")
+    # Approving this draft as-is must still map its [N] markers onto these sources.
+    state["escalated_sources"] = [s if isinstance(s, dict) else s.model_dump() for s in sources]
     return "escalate"
 
 
@@ -714,17 +743,18 @@ def _commit_section(cfg, paths: ArticlePaths, section, n, draft, skill_names, so
     draft = _renumber_citations(draft, mapping)
     brain.write_json(paths.sources_json, registry)
 
-    # 2. Humanize and summarize concurrently (both derive from the same approved text;
-    #    the humanizer preserves content). A real summary, not draft[:800] - the next
-    #    sections' continuity context must reflect what this section said, not how it
-    #    opened.
-    tasks = {"summary": lambda: nodes.summarize_section(cfg, section, draft)}
-    if humanize:
-        log("   humanizing...")
-        tasks["humanized"] = lambda: humanizer.humanize(cfg, draft, register)
+    # 2. no-ai-slop de-slop + summary concurrently. De-slop is ALWAYS on at commit
+    #    (petergyang/no-ai-slop) — independent of the humanize setting.
+    tasks = {
+        "summary": lambda: nodes.summarize_section(cfg, section, draft),
+        "deslop": lambda: humanizer.humanize(cfg, draft, register),
+    }
+    log("   [no-ai-slop] de-slop pass before commit...")
     out = concurrency.gather(tasks, strict=True)
 
-    final = out.get("humanized") or draft
+    final = out.get("deslop") or draft
+    if skills_mod.REQUIRED_SKILL not in (skill_names or []):
+        skill_names = [skills_mod.REQUIRED_SKILL, *(skill_names or [])]
     # Crash-safety ordering (A-016): write the continuity summary BEFORE the section .md
     # (the resume guard's "committed" marker), so a crash can't leave a committed section
     # whose summary - the context the next sections read - never landed.
@@ -787,6 +817,8 @@ def _produce_article(cfg, paths: ArticlePaths, outline, state, *, log) -> None:
         log("   cohesion pass over the assembled article...")
         try:
             edited = nodes.cohesion_edit(cfg, outline, body, register=state.get("register") or None)
+        except llm.BudgetExceeded:
+            raise   # pause here; the re-run retries the pass
         except Exception:  # noqa: BLE001 - cohesion is best-effort polish
             edited = ""
         if (edited

@@ -1,8 +1,8 @@
 ---
 title: Writing Agent
 emoji: ✍️
-colorFrom: indigo
-colorTo: purple
+colorFrom: yellow
+colorTo: gray
 sdk: gradio
 app_file: app.py
 pinned: false
@@ -53,7 +53,8 @@ python demo/app.py           # open the printed http://127.0.0.1:7860
 - The package never imports Gradio; only `app.py` does, lazily. The demo talks only to
   the **public** `Agent`/`Project` facade (`writingagent.api`), so it stays stable across
   releases.
-- `configure_runtime()` mutates process-global env (the provider key), so a public
-  deployment should run **single-worker** (the Gradio default) or serialize runs.
+- `configure_runtime()` mutates process-global env (the provider key), so the app runs one
+  request at a time: a second visitor is asked to wait, and the key is cleared when the run
+  ends (a run keeps going, and keeps its turn, if its visitor disconnects).
 - For a public, key-less deployment you control, set a server-side key in the Space
   secrets and adapt `configure_runtime()` to read it - but rate-limit first.

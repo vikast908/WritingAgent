@@ -27,8 +27,9 @@ human when it's unsure, and **learns reusable craft skills per user across many 
 > §15.1); a **budget cost mode** (§19 - lean knobs + flash-tier judgment nodes, ≤100k tokens/article
 > target); the **promotion layer** (§24 - `seo` + `promote` commands, SEO/OG tags in the HTML
 > export); **`/update` slash command** (describe changes → AI reviews and advises); seed craft-skills
-> (13 built-in); autonomous mode (best-draft commit + contradiction auto-repair); `NO_SLOP`
-> guardrails injected into every writer/humanizer/critic prompt.
+> (13 built-in, **`no-ai-slop` required** on every unit commit — petergyang/no-ai-slop, pinned in
+> retrieval + de-slop at commit); autonomous mode (best-draft commit + contradiction auto-repair);
+> `NO_SLOP` / `slop.py` guardrails in every writer/humanizer/critic prompt.
 >
 > Two deliberate deviations: (1) the orchestrator (§6) is a **durable on-disk state machine**, not
 > LangGraph - the brain on disk is the checkpoint, giving resumable runs; LangGraph stays an
@@ -351,8 +352,8 @@ after `new` for `[Enter] write · r regenerate · g regenerate-with-guidance` be
 **Post-completion revision (added 2026-06-12):** `revise --chapter N --instruction "..."`
 rewrites ONE committed unit of a *finished* piece (write → critique → optional fix pass →
 humanize), shows a semantic Added/Removed/Improved summary + a unified diff, and on accept patches
-the section file *and* the assembled manuscript (`_replace_manuscript_section`); books re-run
-production. Canon is **not** re-extracted - a polish must not mutate the knowledge base later
+the section file *and* the assembled manuscript (`_replace_manuscript_section`); books swap the
+chapter in place too, and re-run production only when its old text can't be found there. Canon is **not** re-extracted - a polish must not mutate the knowledge base later
 units were written against. This closes the gap between "pipeline done" and "author satisfied"
 without a full re-run.
 
@@ -637,11 +638,11 @@ advises), `/retry` (re-send the last chat message), `/reset` (clear the chat con
 wordmark figlet face, fleuron, gradient; each a distinct hue family. Switching **reprints the
 banner live** (on a cleared screen, so it previews without a relaunch); every theme's face is a
 big block face at the full-contrast scale (the small personality faces were retired in 0.4.1).
-`editorial` ink-&-brass
-default (manuscript red + gold on parchment) with semantic status colors; alternates
+`editorial`
+default (marker yellow + slate) with semantic status colors; alternates
 `highcontrast` (Okabe-Ito colourblind-safe, §13.1) · `kazama` (flame, sheared) · `supabase`
 (emerald) · `violet-bloom` (purple) · `t3-chat` (pink) · `starry-night` (indigo+gold) · `vercel`
-(monochrome) · `fallout` (CRT amber) · `mimi` (rose pastels) · `astrovista` (mars rust) - 11 in
+(monochrome) · `fallout` (CRT green + amber) · `mimi` (rose pastels) · `astrovista` (mars rust) - 11 in
 all; registry in `ui.THEMES`
 incl. `FONT`/`WORDS`/`SHEAR`, persisted via `settings.theme`), `/dashboard [<project>]` (telemetry
 rollup - calls/tokens/cost/latency/errors; per-unit breakdown when a project is named; reads the
@@ -770,6 +771,7 @@ Durable decisions from the hardening pass. All thresholds are tunable config.
 | **Article cohesion** | `article_cohesion` (default on): a whole-article smoothing pass over the assembled sections (transitions, cross-section repetition, terminology) before References. Guarded - if the edit shrinks the body >40% or loses headings, the original is kept. |
 | **Long-range retrieval** | `assemble_context` augments canon + dependency summaries with FTS5 excerpts from *other* committed chapters matched on the blueprint's key terms (`store.search_excerpts`). Timeline events are recorded under the actual committing chapter (LLM-reported numbers were unreliable). |
 | **Export fidelity** | All exporters resolve relative `images/` references against the project root: PDF renders SVG as **vector art via xhtml2pdf's svglib** (always available - it's a hard dep; arrow markers degrade to plain lines), preferring **cairosvg rasterization** when installed (full marker fidelity); EPUB packages images as items, DOCX passes `--resource-path` to pandoc, HTML inlines images as data URIs. |
+| **Reliability-pass invariants (2026-12-25)** | **Budget = pause:** `BudgetExceeded` always propagates (`concurrency.gather` never degrades it to `None`), so a run can't advance past work it skipped. **Project ids:** an id derived from the title gets `-2`, `-3`, … when taken; an explicitly passed id is used as given. **Explicit `produce` always rebuilds** a book; the "already assembled" guard applies only to a resumed run. **Run settings:** `orchestrator.run(settings=)` overrides `settings.yaml` for that run, and `api.Agent` passes its own. **Keys:** the LLM client is rebuilt whenever the active provider's key changes. **Preference cap** (30) counts user-added entries only; shipped defaults never evict them. |
 | **Review-sweep invariants (2026-07-16)** | Durable decisions from a full-codebase redundancy/mismatch/optimization review. **Score-array alignment:** the per-unit `state["scores"]`/`["insights"]` arrays are the source of truth for the weakest-unit `revise` target and the summary card, so they MUST stay 1:1 with `committed`; any commit outside the attempt loop (escalation approval) appends via `common._record_escalated_score` (fed by the crit `_escalate` stashes). **Citation guard:** the humanizer/surgery preservation guard matches `[N?\d+]` (both plain `[12]` and synthesis `[N12]`), mirroring `polish._INLINE_CITE`. **Register-aware surgery:** the surgical show-don't-tell/de-passive guard uses the register's tell matcher, not the neutral one, so a word the register permits isn't rejected as new slop. **Panel parity:** `agentic_critique_panel` runs for books too (`critique_chapter` takes a `lens`); the fact-check panel stays article-only (a chapter has no per-unit research source to verify against). **Learned-policy hygiene:** a `revise` re-commit is marked `revised` in the trace and excluded from the first-pass reward so it can't teach "research hurts". **DB safety:** `Store.open` closes its connection if schema init raises (no leaked handle/lock on a corrupt/synced-folder db). **Single-source lexicon:** the critic prompt's example tells are generated from `slop.BANNED_VERBS/TRANSITIONS`; export deliverable filenames from `brain.EXPORT_DELIVERABLE_BY_FORMAT`. |
 | **Diagram quality (spec → deterministic render, 2026-06-13)** | The model no longer emits SVG - it is bad at geometry, so labels overflowed and edge pills collided no matter the prompt (two prompt rounds failed). The `diagram` node now returns a **structured `DiagramSpec`** (nodes/edges/labels/archetype - what an LLM is good at) via `DIAGRAM_SPEC_SYS`, and **`diagram.py` lays it out deterministically**: text is measured (per-char widths) so boxes are sized to fit and labels wrap before overflowing; nodes are placed by archetype (column-ranked DAG for `flow`, stacked lane bands for `layered`, an evenly-spaced **ring for `cycle`**, two colour-headed **columns for `comparison`** - radius/column maths keep boxes clear; `cycle`<3 nodes or `comparison`<2 groups degrade to `flow`) so **boxes can't overlap by construction**; the ranker detects **back edges via DFS and excludes them** so a feedback/loop arrow doesn't reverse a pipeline; edges route as orthogonal elbows (adjacent) or stacked bottom channels (spanning/back) that never cross boxes; edge labels get measured white pills with collision-nudging; groups map to a consistent colour + a bottom legend; one `focus` node is emphasized. **Arrowheads are explicit polygons** (svglib drops `<marker>`, so marker-only arrows vanish in PDF). `_svg_fill_guard` (forces `fill="none"`) stays as a no-op safety net. A node-less spec → **flash-tier `diagram_fallback`** retry → minimal placeholder. Disk-cached by (model, heading, context, engine).<br>**Optional D2 backend (`diagram_engine`, default `auto`).** The same `DiagramSpec` can instead be laid out by the **[D2](https://d2lang.com) CLI with ELK** (`diagram.to_d2` → `d2 --layout elk`), which routes complex graphs (fan-out/fan-in, lane containers) better than the built-in engine - chosen after a side-by-side render comparison. D2 has no legend of its own, so `_inject_d2_legend` extends its outer viewBox and appends a colour legend matching the node borders. `engine`: `auto` (use d2 when the `d2` binary is on PATH or `$WRITINGAGENT_D2`, else built-in), `d2`, or `builtin`. The built-in engine stays the **zero-dependency default** (d2 is an ~18 MB Go binary, not required - CI and unconfigured users get built-in); any d2 failure falls back to it. |
 
@@ -1805,10 +1807,13 @@ cache is keyed by provider.
 
 A second full surface over the same engine the TUI drives - `writing-agent web` serves a
 single-page studio on **127.0.0.1** (local, single-user, no auth; never bind it to a network
-interface). Pure stdlib (`ThreadingHTTPServer` + SSE), zero new dependencies - the same
+interface). POSTs the browser marks as coming from another site (`Sec-Fetch-Site`) are refused, so a
+website open in the user's browser can't drive it (`Host` is not checked: that would break reverse
+proxies); project/user ids are validated before they reach a path. Pure
+stdlib (`ThreadingHTTPServer` + SSE), zero new dependencies - the same
 portability contract as the rest of the engine.
 
-**Views.** *Studio* (topic → 3 proposed angles → pick → autonomous run), *Live run* (SSE log
+**Views.** (Replaced by the three places in §27; the data behind each view is unchanged.) *Studio* (topic → 3 proposed angles → pick → autonomous run), *Live run* (SSE log
 stream, phase/progress bar, pause-at-unit-boundary via the same `control` seam the TUI uses),
 *Projects* (status, per-unit critic scores, baked run settings), *Activity* (the agent's internal
 working: every `agent_trace.jsonl` decision - gather/draft/reoutline/revise, reasons, unit
@@ -1818,6 +1823,11 @@ paths only), *Telemetry* (cost/tokens/latency/cache **per agent-node, per unit (
 per session run** + recent calls), *Skills* (library + efficacy + watch-list), *Settings*
 (every tunable + model routing; same clamped save path as `/set`), and the **11 TUI themes**
 mapped to CSS variables.
+
+**Look (2026-12-25).** One page sheet floats on a tinted wall, groups are filled tiles, and the
+Studio desk sits in front of an open book drawn in the active theme's colors (`design.md` 3.1.0).
+Below 880px the sidebar is an icon rail, below 640px a bottom dock. Still a single file: no build
+step, no dependency, no CDN.
 
 **Observability substrate.** Telemetry records now carry a `node` field: `ModelConfig.model_for`
 tags the calling thread (the one seam every call site resolves its model through), so per-agent
@@ -1829,16 +1839,22 @@ cost attribution required no per-node plumbing. `telemetry.summarize` grew `by_n
 a page refresh reattaches to the live job. A finished web `write` runs the same tail as the CLI:
 auto seo+promote (when `auto_promote`) + md/html export.
 
-**Redesign - Editorial Design System v3.0.0 (0.4.0).** The SPA was rebuilt around `docs/design.md`
-v3: one **768px centered content column** everywhere, manuscript-red accent, Fraunces serif, square
-surfaces. *Studio* is now a single-card composer (topic field + an **Advanced settings** pill for
+**Identity - Highlighter, design system v4.0.0 (0.5.0; replaces every look described below).** Black
+ink on cool white, one marker yellow `#ffe32e` that means "look here", Bricolage Grotesque for titles
+and Atkinson Hyperlegible Next for reading, a drawn pilcrow on a yellow tile. Decided because the cream,
+serif and rust look was too close to other AI products. The web app, the terminal default theme, the docs
+site and the README share it. The theme id stays `editorial` so saved settings keep working. Tokens and
+rules: `docs/design.md`.
+
+**Redesign - Editorial Design System v3.0.0 (0.4.0; superseded).** The SPA was rebuilt around `docs/design.md`
+v3: one centered content column (720-960px by view), manuscript-red accent, Fraunces serif. *Studio* is now a single-card composer (topic field + an **Advanced settings** pill for
 per-piece voice/SEO overrides + **Propose angles**); labels are plain English (no snake_case)
 throughout. *Settings* **auto-save on change**, carry inline descriptions, filter by mode-relevance,
 and gained a **Keys** tab that sets and verifies API keys (chat + image providers) - and the server
 now loads `.env` on startup so keys added there survive a restart. A **Memory** workspace manages the
 five memory types (profile, skills with trust status, standing preferences, watch-list, voice
 exemplars - `GET`/`POST /api/memory`). The **live-run** view shows the agent working: a phase pipeline
-stepper, a "now doing X" heartbeat, a critic-verdict chip, an incremental log, and a 3×3 HDR
+stepper, a "now doing X" heartbeat, a critic-verdict chip, an incremental log, and a 3×3
 grid-spinner. *Telemetry* leads with a full-width tokens-over-time chart (angle-only runs are labelled
 "angle proposals"). **Copy for Medium / Substack / X** (`GET /api/share`,
 `export.markdown_to_share_html`) yields paste-ready HTML with images inlined and SVG diagrams
@@ -1851,6 +1867,22 @@ Files: `webui/server.py` (API + jobs), `webui/static/index.html` (the SPA, no bu
 `tests/test_webui.py` (API shape, run-to-done flow, SSE close, artifact-traversal guard,
 settings clamp, model-file isolation, memory ops, `/api/share`). The old Gradio demo
 (`demo/app.py`) is untouched - it remains the zero-install marketing demo; this is the working surface.
+
+**Appearance (2026-07-27).** Web top bar: **Light | Dark | System** × theme dropdown (all
+`ui.THEMES`). System = OS mode + editorial CSS tokens only (no JS recolor). Light/Dark keep the
+selected palette; non-editorial themes use a light brand tint on the editorial surface ladder with
+fixed body ink/parch for AA contrast. Dropdown menus use `position: fixed` so they are not clipped.
+**Pause** honors mid-unit (after write / between attempts), not only unit boundaries. **Projects**
+list and project page can **Delete** any phase (draft / running / finished) via Yes/No confirm;
+API still requires `confirm == project id`. Live job for that project is stopped first.
+**Books** write `mode: "book"` into `run_state.json`.
+
+**Required no-ai-slop (2026-07-27).** `skills.REQUIRED_SKILL = "no-ai-slop"` is always pinned first
+in `relevant_skills` / `pin_required_skills`. Bundle skill refreshed on seed (`_FORCE_SEED`).
+Defaults from petergyang/no-ai-slop merge into user preferences + empty watch-list
+(`brain.seed_default_preferences`). `slop.py` lexicon + hard rules expanded. Every book/article
+`_commit` / `_commit_section` runs `humanizer.humanize` as a de-slop pass before writing the unit
+file (independent of the humanize setting). Preferences inject into writer `requirements`.
 
 ---
 
@@ -1875,7 +1907,7 @@ settings clamp, model-file isolation, memory ops, `/api/share`). The old Gradio 
   refreshes the report so the HTML export's meta tags follow.
 - **Restyle.** `orchestrator.build_restyle` re-voices a finished piece into a chosen
   register/persona/emotion on flash (facts/citations preserved) -> `restyled/<combo>.md`.
-- **Web dashboard redesign.** `design.md` is now the **Editorial system (v2)**: type-led ink on
+- **Web dashboard redesign (superseded by v4).** `design.md` became the **Editorial system (v2)**: type-led ink on
   warm paper with one accent - **manuscript red `#a3341f`** - flat, borderless + hairline,
   System/Light/Dark (its Don'ts explicitly forbid reintroducing blue as the brand). The dashboard
   exports all six formats, exposes register/persona/emotion as None-default dropdowns, adds the
@@ -1888,3 +1920,54 @@ settings clamp, model-file isolation, memory ops, `/api/share`). The old Gradio 
   reading the bundle), and `seed_builtin()` installs the bundled seeds into the user's brain
   library. The agent home is `$WRITINGAGENT_HOME`, else the OS user-data dir (`paths.py`) -
   runtime state never lives in the repo or install tree.
+
+---
+
+## 27. One quality choice, one voice choice, and a page you can edit (2026-12-25)
+
+The product had 59 settings, six dashboard views and three equal surfaces, and none of that made a
+piece better. This section narrows what a person meets without removing a writing step.
+
+**Scope decisions.**
+- **Articles first; books are beta.** Only articles have been measured (§19, `examples/`). Books keep
+  working everywhere and are labelled.
+- **The dashboard is the main app.** The CLI stays for scripts. The TUI is maintained, with no new
+  features.
+- **Unproven parts are frozen, not deleted:** agentic mode, panels and skill duels sit under
+  Settings → Advanced → Experiments. Whether they stay depends on a paid quality test (not run yet).
+- Every old command, setting, settings file and dashboard link still works.
+
+**Quality** (`config.QUALITY_PRESETS`) is a bundle of existing settings, so "custom" is whatever no
+longer matches one. Standard equals the shipped defaults.
+
+| | `cost_mode` | `deep_research` | `max_revisions` | `divergent_drafts` | `table_read_revise` |
+|---|---|---|---|---|---|
+| Quick | budget | false | 2 | 2 | false |
+| Standard | standard | false | 2 | 2 | false |
+| Deep | standard | true | 3 | 3 | true |
+
+**Voice** (`config.VOICE_PRESETS`) maps six plain names to personas; `auto` leaves it to the topic, or
+to the user's writing samples when there are any. Picking one clears register and emotion, which would
+otherwise pull against it. A piece can take its own quality and voice at start (`/api/start`), stored
+in its `run_state.json`; the defaults don't change, and a resumed book keeps what it started with.
+
+**The dashboard** has *Write*, *Library* and *Settings*, plus the page of one piece.
+- *First run:* pick a provider, paste a key, and it is checked before it is saved. The bundled model
+  names are OpenRouter's, so any other host asks which of its models to use. Or open the bundled
+  example (`resources/sample/`, identical to `examples/voicebot-article/`).
+- *Piece → Read:* sections appear as they are drafted. Finished ones show their source numbers even
+  when the published text has them stripped: `piece.py` matches each published sentence to its draft
+  (`_MATCH`) and leaves a sentence unmarked rather than guess.
+- *Piece → Sources:* the thesis, flagged claims, and sources by influence. `claims.json` keeps each
+  unit's claim checks. "Nothing flagged" and "never checked" are shown as different things, and the
+  page says whether the check read the full source or only the search summary.
+- *Piece → History:* every draft, with restore, plus scores, cost, files and dropped items.
+- *Changing a passage* (`orchestrator.suggest_passage` / `apply_passage`): one model call proposes,
+  the person sees a word-level difference and any number that is new to the section, and nothing is
+  written until they keep it. The exact old text must still be there once, or it is refused. The text
+  before and after are both saved as versions.
+- *A section the critic won't pass* can be approved as it is or sent back with an instruction. Off by
+  default ("Stop and ask me about weak sections").
+
+Files: `webui/piece.py` (reading model), `webui/server.py`, `orchestrator/review.py`. Tests:
+`tests/test_web_piece.py`.

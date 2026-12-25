@@ -620,6 +620,18 @@ def evaluate_manuscript(cfg: ModelConfig, context: str, body_md: str) -> S.Manus
                                max_tokens=3000, temperature=0.2)
 
 
+def revise_passage(cfg: ModelConfig, title: str, section_md: str, passage: str,
+                   instruction: str, voice: str | None = None) -> str:
+    """One passage rewritten to the author's instruction (the dashboard's edit-in-place)."""
+    parts = [f"Piece: {title}"]
+    if voice:
+        parts.append("VOICE EXEMPLARS - the register to match; do NOT copy their content:\n\n" + voice)
+    parts += [f"The section it sits in (context only):\n{section_md}",
+              f"PASSAGE TO REVISE:\n{passage}", f"INSTRUCTION:\n{instruction}"]
+    return complete_text(cfg.model_for("writer"), P.REVISE_PASSAGE_SYS, "\n\n".join(parts),
+                         max_tokens=8000, temperature=0.5)
+
+
 def change_summary(cfg: ModelConfig, old: str, new: str) -> str:
     """Semantic Added/Removed/Improved comparison of two versions of one passage."""
     model = cfg.model_for("summarizer")

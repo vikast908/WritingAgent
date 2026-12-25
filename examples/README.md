@@ -9,7 +9,7 @@ A long-form technical article with a real thesis, inline-researched sources, and
 diagrams. Generated end-to-end, then the references/citations cleaned deterministically.
 
 - [**`voicebot-article/manuscript.md`**](voicebot-article/manuscript.md) - the finished piece (~16 min read, 6 sections, built-in SVG figures)
-- [**`voicebot-article/evidence_report.md`**](voicebot-article/evidence_report.md) - the receipts: the thesis it argues + **46 sources ranked by influence (0–100)**
+- [**`voicebot-article/evidence_report.md`**](voicebot-article/evidence_report.md) - the receipts: the thesis it argues + **46 sources ranked by influence (0-100)**
 
 > This is the headline differentiator made visible: the article takes a contestable position, and the
 > evidence report shows exactly which sources carried it. Most AI writing can't show you either.
@@ -26,7 +26,9 @@ A full short novel (3 chapters) with canon/continuity tracking and front/back ma
 [**`sample-run/`**](sample-run/) - manuscript, per-chapter files, the canon (characters,
 timeline, world rules), and the learned craft skills the run produced.
 
-## Generate your own (≈$0.25, a couple of minutes)
+## Generate your own
+
+Allow several minutes to about an hour, and usually well under a dollar with the default models.
 
 ```bash
 pip install writing-agent

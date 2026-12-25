@@ -6,6 +6,113 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-25
+
+### Added
+- **Web: first-run setup.** Pick a provider, paste a key, and it is checked before it is saved. Or
+  open a finished example without a key.
+- **Web: watch the piece being written**, with each section's sources beside it. Click a source number
+  to see the source and whether the claim check flagged anything.
+- **Web: change a passage in place.** Say what you want, see the difference word by word, keep it or
+  not. Numbers that are new to the section are pointed out. Every draft can be read and brought back.
+- **Web: decide on a section the checker won't pass**: use it as it is, or send it back with a note.
+- **One quality choice** (Quick, Standard, Deep) and **one voice choice** (six plain voices, or your own
+  writing samples). The individual settings are still there under Settings → Advanced.
+- `claims.json` in each article keeps the result of its claim checks.
+- **Web: Light / Dark / System × theme palette.** Mode and theme are separate. System follows the
+  OS and uses the default theme's own colours. Light and Dark keep the
+  chosen palette. Named themes get a light brand tint on the default surfaces; body text
+  keeps its own colour for contrast.
+- **Required `no-ai-slop` on every unit.** Seed skill from [petergyang/no-ai-slop](https://github.com/petergyang/no-ai-slop)
+  is pinned first in skill retrieval, seeded into preferences/watch-list defaults, and run as a
+  de-slop pass before every article and book commit (even if Humanize is off).
+- **Projects list Delete.** Delete drafts, running, and finished projects from the archive table
+  or the project page. Yes/No confirm. Live runs for that project stop first.
+
+### Changed
+- **The dashboard has three places instead of six: Write, Library, Settings.** Cost, telemetry and
+  memory moved into Settings; scores, files and dropped items into a piece's History. Old links and
+  shortcuts still work.
+- **The dashboard is now the main app.** The terminal app keeps working but gets no new features.
+- **Books are labelled beta.** Agentic mode, panels and skill duels are labelled experiments. Nothing
+  was removed.
+- **A new identity: black ink, white, and one marker yellow** that points at what is selected, cited
+  or next to press. It covers the app, the terminal app, the docs site, the logo and the README, and
+  replaces the cream paper, red accent and serif. New fonts: Bricolage Grotesque and Atkinson
+  Hyperlegible Next, both bundled. The default theme is still called `editorial`.
+- **The `fallout` terminal theme is green with amber**, so it can't be mistaken for the default.
+- **The web dashboard has a new layout.** The page is a rounded sheet on a grey wall, with soft
+  tiles instead of outlined boxes. All 11 themes work in light and dark.
+  - Works on phones: the sidebar becomes a dock at the bottom, and settings and tables reflow.
+  - On/off settings are switches, and the live run shows one progress segment per section or chapter.
+  - Tabs, navigation and theme changes animate; reduced-motion settings are respected.
+- **Web dropdowns use fixed positioning** so theme/mode menus are not clipped by the top bar or
+  overflow parents.
+- **Pause stops after the current write**, not only at the next chapter/section boundary.
+  Live run shows Pausing… then Paused with resume.
+- **Books store `mode: book`** in `run_state.json`; status fills it for older projects.
+- **Studio Format (book/article)** keeps the in-session choice across re-renders.
+- **TUI + web UX copy** tightened (no-ai-slop pass on labels, empty states, help rows, tips).
+
+### Fixed
+- **A finished piece no longer shows "sec 5/4"** in the terminal app.
+- **The terminal says when a pause takes effect**: after the current step.
+- **Web:** following a link closes the dialog that was open, and several setting hints now match what
+  the setting does.
+- **`write` no longer crashes in a script.** With no one to answer its questions, it takes the default
+  shown for each. At a terminal, ending the input still stops it.
+- **Checking an OpenRouter key accepted any key**, because OpenRouter lists its models to everyone. It
+  now asks about the key itself.
+- **Approving an escalated section keeps its citations.** Its source numbers pointed at the wrong
+  entries, or none, in the finished article.
+- **The app's fonts are included in the installed package**; they only worked from a clone.
+- **Web:** a rewrite in another voice that came back incomplete is reported as failed, not as ready.
+- **Web: opening or deleting a project from the Projects list works again.** Clicking a row or its
+  Delete button did nothing.
+- **Web: text reads as paragraphs.** The reader showed each line of a hard-wrapped file as its own
+  paragraph.
+- **Web:** a finished run no longer shows its last step as still working; leaving a settings field
+  unchanged no longer saves it; toasts no longer cover each other; named themes keep status text
+  readable.
+- Web delete no longer requires typing the project id (that left Delete disabled and felt broken).
+- Editorial/System appearance no longer recolored by the named-theme path (bg wash bug).
+- **Shell: `delete <name>` deletes the project you named**, not the active one.
+- **`revise` and `produce` update a finished book's manuscript.** Both reported success but left
+  it unchanged. `produce` on a finished book now regenerates the front and back matter, which
+  uses tokens.
+- **A second project with the same title no longer overwrites the first**; it gets a `-2` suffix.
+- **Reaching the token budget always pauses the run.** During production or the cohesion pass it
+  used to be swallowed, and the run finished with front/back matter or the pass missing.
+- **A changed API key takes effect immediately** instead of after a restart. In the web dashboard,
+  so do a changed provider, timeout and fallback model.
+- **Settings survive any text.** Values containing `:` or `#`, or reading as a YAML word (`yes`),
+  no longer corrupt `settings.yaml` or `models.yaml`. A wrong-typed value falls back to its
+  default instead of blocking startup.
+- **Shell:** an apostrophe or a failing slash command no longer ends the session; Windows paths
+  keep their backslashes; `/setkey` never overwrites a `.env` it can't read; the prompt shows
+  status for articles; `/theme` recolors every part of the shell.
+- **Reviews:** approving an escalated unit keeps the project's register; `run --force` gets past an
+  agentic run's final consolidation review; reviewing an unknown project is an error instead of
+  creating an empty one.
+- **LLM calls:** a reply without `choices` is retried, code fences inside JSON strings no longer
+  break parsing, and a server's `Retry-After` is capped at two minutes.
+- **Python API:** `Agent(...)` settings such as `max_run_tokens` and `cost_mode` apply to the run;
+  `write()` returns the paused status when a run stops before there is a manuscript.
+- **Memory:** installing the default preferences no longer drops your own; skill duels skip the
+  required skill.
+- **Export and polish:** TXT export drops images and keeps `snake_case`; `polish` keeps the
+  project's citation style; `promote --keyword` overrides the saved keyword.
+- **Web:** a deleted running project no longer reappears, long runs always report completion, and
+  books show their title when shared and their critiques under Evals.
+- **Demo:** the next visitor waits until a disconnected visitor's run has really ended, and the
+  pasted key is cleared when the run finishes.
+- `new` prints a next command that exists (`writing-agent run`).
+
+### Security
+- **The web dashboard rejects requests from other websites** (cross-site POSTs)
+  and validates project and user ids, which could previously read or write outside the brain
+  directory.
+
 ## [0.4.1] - 2026-07-19
 
 ### Changed

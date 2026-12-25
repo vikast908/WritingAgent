@@ -12,7 +12,7 @@ import re
 # ── themes ────────────────────────────────────────────────────────────────────
 # Every theme defines the same palette keys; apply_theme() rebinds the module-level
 # constants (GOLD, INK, ...) that every renderer reads. "editorial" is the default:
-# ONE warm accent used sparingly, and red/yellow/green reserved for status semantics
+# ONE accent used sparingly, and red/yellow/green reserved for status semantics
 # (error / warning / ok) so the run dashboard stays readable at a glance. The rest
 # are personality themes - kazama deliberately spends the warm band on its flame.
 # The editorial defaults double as the static module bindings (linters and
@@ -20,24 +20,24 @@ import re
 # A theme changes EVERYTHING: the full palette, the wordmark's figlet FACE
 # (FONT/WORDS/SHEAR), the gradient STOPS, the body-text tint, and the fleuron.
 # Each theme owns a DIFFERENT hue family so they're distinguishable at a glance:
-# editorial=ink & brass · kazama=flame · supabase=emerald · violet-bloom=purple ·
+# editorial=marker yellow · kazama=flame · supabase=emerald · violet-bloom=purple ·
 # t3-chat=pink · starry-night=indigo+gold · vercel=monochrome · fallout=CRT
-# amber · mimi=rose pastels · astrovista=mars rust.
-# design.md: manuscript red is THE interaction accent; brass is a secondary/decorative
-# counterpoint (the former gold-primary palette is deprecated). The GOLD/INK names are
-# retained (read everywhere) but hold editorial values.
-GOLD = "#a3341f"     # primary accent - manuscript red (commands, headings, prompt)
-GOLD_HI = "#c65038"  # lit accent - highlights (lit manuscript red)
-INK = "#b0812f"      # brass - secondary/decorative counterpoint (tagline, minor values)
-PARCH = "#e6ddc9"    # warm parchment - body text
+# green · mimi=rose pastels · astrovista=mars rust.
+# design.md: one marker yellow is THE accent; cool slate is the quiet counterpoint. The GOLD/INK
+# names are retained (read everywhere) but hold editorial values. Terminals are mostly dark, so
+# the accent is judged against near-black.
+GOLD = "#ffe32e"     # primary accent - marker yellow (commands, headings, prompt)
+GOLD_HI = "#fff08a"  # lit accent - highlights
+INK = "#9aa6b5"      # slate - secondary/decorative counterpoint (tagline, minor values)
+PARCH = "#e6e9ee"    # off-white - body text
 DIM = "grey54"       # secondary
-RULE = "#5c4a2e"     # dark brass - rules / borders
-ERR = "#c23b2b"      # error red - hotter than the oxblood accent so "delete" ≠ "link" (semantic)
-ON_CLR = "#5aa07f"   # sage green - feature on / done (semantic)
+RULE = "#4a5059"     # graphite - rules / borders
+ERR = "#ff6b5e"      # error red (semantic)
+ON_CLR = "#4cc38a"   # green - feature on / done (semantic)
 OFF_CLR = "grey50"   # feature off
-FLEURON = "❧"
-STOPS = ("#a3341f", "#c65038", "#e58a3a", "#f5c25c")   # wordmark gradient - manuscript red → lit red → ember → hot gold
-FONT = "colossal"                           # wordmark figlet face - big, chunky banner block
+FLEURON = "¶"
+STOPS = ("#ffffff", "#fff08a", "#ffe32e")   # wordmark gradient - paper white → marker yellow
+FONT = "ansi_shadow"                        # wordmark figlet face - solid blocks with an outline shadow
 WORDS = ("WRITING", "AGENT")                # wordmark words (case matters per face)
 SHEAR = False                               # italic lean (block faces only)
 
@@ -47,7 +47,7 @@ THEMES: dict[str, dict] = {
         DIM=DIM, RULE=RULE, ERR=ERR, ON_CLR=ON_CLR,
         OFF_CLR=OFF_CLR, FLEURON=FLEURON, STOPS=STOPS,
         FONT=FONT, WORDS=WORDS, SHEAR=SHEAR,
-        DESC="ink & brass - manuscript red accent + brass on parchment, semantic status",
+        DESC="highlighter - marker yellow on near-black, slate counterpoint, semantic status",
     ),
     "highcontrast": dict(
         # Okabe-Ito palette - distinguishable for all common types of colour-blindness.
@@ -110,12 +110,12 @@ THEMES: dict[str, dict] = {
     ),
     # tweakcn imports (dark variants) - palettes from tweakcn.com/themes/<id>
     "fallout": dict(
-        GOLD="#ffcc00", GOLD_HI="#ffe97a", INK="#00ff66", PARCH="#e0d5a0",
-        DIM="grey54", RULE="#5d4a00", ERR="#ff4444", ON_CLR="#00ff66",
+        GOLD="#1aff80", GOLD_HI="#9dffc6", INK="#ffb000", PARCH="#d3efdc",
+        DIM="grey54", RULE="#0f5c33", ERR="#ff4444", ON_CLR="#1aff80",
         OFF_CLR="grey50", FLEURON="►",
-        STOPS=("#8a6d00", "#ffcc00", "#ffe97a"),
+        STOPS=("#0b7a3f", "#1aff80", "#9dffc6"),
         FONT="3-d", WORDS=("WRITING", "AGENT"), SHEAR=False,
-        DESC="fallout - pip-boy amber phosphor, terminal green, big CRT face",
+        DESC="fallout - pip-boy green phosphor, amber counterpoint, big CRT face",
     ),
     "mimi": dict(
         GOLD="#e4a2b1", GOLD_HI="#fbe2a7", INK="#50afb6", PARCH="#f3e3ea",
@@ -126,7 +126,7 @@ THEMES: dict[str, dict] = {
         DESC="mimi - dusky rose, cream and teal pastels, big playful face",
     ),
     "astrovista": dict(
-        # burnt-sienna rust (kept clear of the manuscript-red default accent)
+        # burnt-sienna rust
         GOLD="#c47036", GOLD_HI="#e0a06a", INK="#85a6c7", PARCH="#dfe3e8",
         DIM="grey54", RULE="#2a3656", ERR="#ef4444", ON_CLR="#6aaa5c",
         OFF_CLR="grey50", FLEURON="✧",

@@ -201,7 +201,7 @@ def main() -> None:
             pass
     try:
         from dotenv import load_dotenv
-        load_dotenv()                      # nearest .env from the CWD (dev checkouts)
+        load_dotenv()                      # nearest .env above this package (dev checkouts)
         load_dotenv(brain.HOME / ".env")   # the agent home (written by /setkey); no override
     except ImportError:
         pass
@@ -214,7 +214,7 @@ def main() -> None:
     _llm.configure_openrouter_providers(settings.openrouter_providers)
     _llm.configure_fallback(cfg.fallback)
     _apply_provider(_llm, settings)
-    if len(sys.argv) == 1:  # bare `writing-agent` / `python writingagent.py` -> interactive shell (TUI)
+    if len(sys.argv) == 1:  # bare `writing-agent` / `python -m writingagent` -> interactive shell (TUI)
         import shutil
         cols, rows = shutil.get_terminal_size((80, 24))
         if cols < 60 or rows < 12:   # don't render a broken interface (principle #11)

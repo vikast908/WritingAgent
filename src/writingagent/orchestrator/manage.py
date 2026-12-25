@@ -58,6 +58,9 @@ def delete_book(uid: str, book_id: str) -> None:
 
 
 def record_instruction(uid: str, book_id: str, n: int, instruction: str) -> None:
+    art, paths = ArticlePaths(book_id, uid), BookPaths(book_id, uid)
+    if not art.run_state.exists() and not paths.run_state.exists():
+        raise FileNotFoundError(f"Project '{book_id}' not found.")
     # A user correction is the strongest signal of the user's taste - accumulate it into
     # durable cross-run memory (the learner distills it into skills + watch items). Gated,
     # best-effort: it must never block recording the instruction itself.
@@ -67,7 +70,6 @@ def record_instruction(uid: str, book_id: str, n: int, instruction: str) -> None
             brain.record_preference(uid, instruction)
     except Exception:  # noqa: BLE001
         pass
-    art = ArticlePaths(book_id, uid)
     if art.run_state.exists():
         brain.append_text(art.instruction_of(n), instruction)
         brain.append_text(art.revision_log, f"## Section {n} human instruction\n{instruction}")
@@ -76,7 +78,6 @@ def record_instruction(uid: str, book_id: str, n: int, instruction: str) -> None
         state["review_kind"] = None
         brain.write_json(art.run_state, state)
         return
-    paths = BookPaths(book_id, uid)
     brain.append_text(paths.instruction_of(n), instruction)
     brain.append_text(paths.revision_log, f"## Chapter {n} human instruction\n{instruction}")
     state = brain.read_json(paths.run_state) or {}
@@ -140,9 +141,15 @@ def status(uid: str, book_id: str) -> dict:
     art = ArticlePaths(book_id, uid)
     if art.run_state.exists():
         state = brain.read_json(art.run_state) or {}
+        # Older article run_states always had mode; default for safety.
+        if not state.get("mode"):
+            state = {**state, "mode": "article"}
         return {**state, "open_reviews": []}
     paths = BookPaths(book_id, uid)
     state = brain.read_json(paths.run_state) or {}
+    # Books historically omitted mode (folder implies book); surface it for the UI.
+    if not state.get("mode"):
+        state = {**state, "mode": "book"}
     pending = sorted(p.name for p in paths.reviews.glob("ch*.md")) if paths.reviews.exists() else []
     return {**state, "open_reviews": pending}
 

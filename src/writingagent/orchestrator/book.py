@@ -5,6 +5,7 @@ article._run_article. Shared leaf helpers live in common.py.
 """
 from __future__ import annotations
 
+import dataclasses
 import re
 from concurrent.futures import ThreadPoolExecutor
 
@@ -12,7 +13,7 @@ from .. import brain, compositor, concurrency, fields, humanizer, llm, nodes, re
 from .. import schemas as S
 from .. import skills as skills_mod
 from ..brain import ArticlePaths, BookPaths
-from ..config import ModelConfig, Settings, load_settings
+from ..config import QUALITY_PRESETS, ModelConfig, Settings, load_settings
 from ..store import Store
 from .article import _run_article
 from .common import (
@@ -32,6 +33,7 @@ from .common import (
     _log_run_complete,
     _mark_escalated,
     _merge_fix_notes,
+    _pause_requested,
     _record_author,
     _record_preference,
     _register_sources,
@@ -41,6 +43,7 @@ from .common import (
     _run_learner,
     _save_version,
     _svg_diagram_figure,
+    _with_author_context,
     _with_intake,
     _writer_tool_runner,
     reconcile_unit_images,
@@ -78,15 +81,9 @@ def start_book(
         max_revisions = min(max_revisions, settings.max_revisions)  # the arg bakes into state
     brain.ensure_user(uid)
     _record_author(uid, author)
-    # Standing author context (Memory -> Profile): threaded into the intake so EVERY chapter is
-    # written with the author's background/audience in mind (was byline-only before).
-    _prof = (brain.read_text(brain.user_profile(uid)) or "").strip()
-    _prof = "\n".join(_l for _l in _prof.splitlines() if not _l.strip().lower().startswith("name:")).strip()
-    if _prof:
-        _ac = "AUTHOR CONTEXT (keep in mind throughout - who this is for and by): " + " ".join(_prof.split())
-        intake = (intake.rstrip() + "\n\n" + _ac) if intake else _ac
+    intake = _with_author_context(uid, intake)
     plan = nodes.planner_expand(cfg, _with_intake(abstract, intake), chosen)
-    book_id = book_id_override or brain.slugify(plan.title)
+    book_id = book_id_override or brain.unique_project_id(uid, brain.slugify(plan.title))
     paths = BookPaths(book_id, uid).ensure()
 
     brain.write_json(paths.root / "plan.json", plan.model_dump())
@@ -107,7 +104,7 @@ def start_book(
         **_base_run_state(uid, abstract, intake=intake, author=author,
                           max_revisions=max_revisions, autonomous=autonomous,
                           humanize=humanize, settings=settings),
-        "book_id": book_id,
+        "book_id": book_id, "mode": "book",
         "phase": "chapters", "num_chapters": len(toc.chapters),
         "consolidate_every": settings.consolidate_every,
         "current_chapter": 1,
@@ -122,12 +119,15 @@ def start_book(
 
 
 def run(cfg: ModelConfig, uid: str, book_id: str, *, force: bool = False,
-        autonomous: bool | None = None, log=print, ask=None, control=None) -> dict:
+        autonomous: bool | None = None, log=print, ask=None, control=None,
+        settings: Settings | None = None) -> dict:
+    # `settings` overrides the saved settings.yaml for this run (the API's Agent passes its own).
     # Serialize this whole run's use of the module-global usage/run-id/telemetry state and
     # reset+tag it for this run (A-021). Every early return below stays inside the session,
     # so a long-lived host (TUI/web) can't interleave two runs' token accounting.
     from ..config import apply_cost_mode, budget_for_units
-    cfg, settings, cost_notes = apply_cost_mode(cfg, load_settings())
+    saved = settings or _project_settings(uid, book_id)
+    cfg, settings, cost_notes = apply_cost_mode(cfg, saved)
     # Apply the run's (possibly budget-adjusted) cache pin now, so the prompt cache engages
     # for THIS run. In standard mode this re-applies the user's own value (a no-op).
     llm.configure_openrouter_providers(getattr(settings, "openrouter_providers", "") or "")
@@ -143,7 +143,18 @@ def run(cfg: ModelConfig, uid: str, book_id: str, *, force: bool = False,
         log("   [budget] cost mode pinned: " + note)
     with llm.run_session(book_id, budget=budget):
         return _run(cfg, uid, book_id, force=force, autonomous=autonomous,
-                    log=log, ask=ask, control=control)
+                    log=log, ask=ask, control=control, settings=saved)
+
+
+def _project_settings(uid: str, book_id: str) -> Settings:
+    """The saved settings, plus the quality level picked for this one piece (if any), so a
+    paused Quick piece resumes as Quick whichever surface resumes it."""
+    saved = load_settings()
+    state = brain.read_json(ArticlePaths(book_id, uid).run_state) \
+        or brain.read_json(BookPaths(book_id, uid).run_state) or {}
+    if state.get("quality") in QUALITY_PRESETS:
+        return dataclasses.replace(saved, **QUALITY_PRESETS[state["quality"]])
+    return saved
 
 
 def _project_unit_count(uid: str, book_id: str) -> int:
@@ -156,12 +167,13 @@ def _project_unit_count(uid: str, book_id: str) -> int:
 
 
 def _run(cfg: ModelConfig, uid: str, book_id: str, *, force: bool = False,
-         autonomous: bool | None = None, log=print, ask=None, control=None) -> dict:
+         autonomous: bool | None = None, log=print, ask=None, control=None,
+         settings: Settings) -> dict:
     # An explicit autonomous/manual override (from `run --autonomous` or `/auto`)
     # rewrites the project's run_state before this run reads it, so switching to
     # autonomous over an escalated unit clears the pending review and resumes.
     if autonomous is not None:
-        apply_autonomous(uid, book_id, autonomous, load_settings())
+        apply_autonomous(uid, book_id, autonomous, settings)
     # Detect whether this is a book or an article (check articles/ first, then books/)
     art_paths = ArticlePaths(book_id, uid)
     if art_paths.run_state.exists():
@@ -185,11 +197,11 @@ def _run(cfg: ModelConfig, uid: str, book_id: str, *, force: bool = False,
             brain.write_json(paths.run_state, state)
             log("[i] --force: proceeding past the consolidation review.")
         elif state.get("review_kind") == "consolidation":
-            log(f"[!] Consolidation review pending. Resume with: book run --book-id {book_id} --force")
+            log(f"[!] Consolidation review pending. Resume with: run --book-id {book_id} --force")
             return state
         else:
             log(f"[!] Chapter {state['current_chapter']} awaits review. "
-                f"Run: book review --book-id {book_id} --chapter {state['current_chapter']} "
+                f"Run: review --book-id {book_id} --chapter {state['current_chapter']} "
                 f'--instruction "..."')
             return state
 
@@ -237,14 +249,16 @@ def _run(cfg: ModelConfig, uid: str, book_id: str, *, force: bool = False,
                         research_on=bool(state.get("use_researcher")), has_canon=True,
                         draft=lambda extra, _pf=pf, _n=n: _process_chapter(
                             cfg, paths, plan, toc, store, state, _n, log,
-                            prefetched=_pf, ask=ask, extra_context=extra),
+                            prefetched=_pf, ask=ask, extra_context=extra, control=control),
                         research=lambda q, _bp=blueprint: agentic.unit_research(cfg, plan, _bp, q, log),
                         read_canon=lambda q: store.canon_context(),
                     )
                     outcome = agentic.run_unit(cfg, state, ops=ops, log=log)
                 else:
                     outcome = _process_chapter(cfg, paths, plan, toc, store, state, n, log,
-                                               prefetched=pf, ask=ask)
+                                               prefetched=pf, ask=ask, control=control)
+                if outcome == "pause":
+                    return state
                 if outcome == "escalate":
                     _mark_escalated(state, paths, "chapter",
                                     f"[!] Chapter {n} escalated. Resolve with `review` then `run`.",
@@ -363,14 +377,17 @@ def _book_run_ops(cfg, paths, plan, toc, store, prefetch, pool, log, ask, contro
             research_on=bool(state.get("use_researcher")), has_canon=True,
             draft=lambda extra, _pf=pf, _n=n: _process_chapter(
                 cfg, paths, plan, toc, store, state, _n, log,
-                prefetched=_pf, ask=ask, extra_context=extra),
+                prefetched=_pf, ask=ask, extra_context=extra, control=control),
             research=lambda q, _bp=blueprint: agentic.unit_research(cfg, plan, _bp, q, log),
             read_canon=lambda q: _read_canon_slice(store, q),
         )
-        if agentic.run_unit(cfg, state, ops=ops, log=log) == "escalate":
+        result = agentic.run_unit(cfg, state, ops=ops, log=log)
+        if result == "escalate":
             _mark_escalated(state, paths, "chapter",
                             f"[!] Chapter {n} escalated. Resolve with `review` then `run`.",
                             log)
+            return "pause"
+        if result == "pause":
             return "pause"
         state["committed"] += 1
         state["current_chapter"] = n + 1
@@ -402,7 +419,8 @@ def _book_run_ops(cfg, paths, plan, toc, store, prefetch, pool, log, ask, contro
         if (state.get("escalate_on_contradiction") and report.contradictions
                 and not state.get("final_acked")):
             _write_consolidation_review(paths, "final", report)
-            state.update(pending_review=True, review_kind="consolidation")
+            # phase must say "consolidate": that is what makes `run --force` acknowledge it.
+            state.update(pending_review=True, review_kind="consolidation", phase="consolidate")
             brain.write_json(paths.run_state, state)
             log(f"[!] Final consolidation found {len(report.contradictions)} contradiction(s) -> review.")
             return "pause"
@@ -623,7 +641,7 @@ def _chapter_fetch(cfg, paths, plan, toc, state, n, log) -> dict:
 
 
 def _process_chapter(cfg, paths, plan, toc, store, state, n, log, prefetched=None,
-                     ask=None, extra_context=None) -> str:
+                     ask=None, extra_context=None, control=None) -> str:
     llm.set_unit(f"ch{n:02d}")
     blueprint = toc.chapters[n - 1]
     # Resume guard: if this chapter was already committed on a prior run but the
@@ -656,11 +674,18 @@ def _process_chapter(cfg, paths, plan, toc, store, state, n, log, prefetched=Non
     images: list[str] | None = fetched.get("images")
     context = (research_prefix + base_context) if research_prefix else base_context
 
-    skill_pairs = fetched.get("skills") or []
+    skill_pairs = skills_mod.pin_required_skills(
+        paths.uid, fetched.get("skills") or [], limit=4)
     skill_names = [name for name, _ in skill_pairs]
     skill_bodies = [body for _, body in skill_pairs]
     watch = brain.read_text(brain.watch_list(paths.uid))
-    requirements = (state.get("intake") or "").strip() or None  # author's upfront answers
+    # Author intake + standing preferences (no-ai-slop defaults + user corrections).
+    requirements = (state.get("intake") or "").strip() or None
+    prefs = (brain.user_preferences_text(paths.uid) or "").strip()
+    if prefs:
+        pref_block = ("STANDING PREFERENCES (honor always — no-ai-slop + user taste):\n"
+                      + prefs)
+        requirements = (requirements.rstrip() + "\n\n" + pref_block) if requirements else pref_block
 
     instruction = brain.read_text(paths.instruction_of(n))  # from a prior review, if any
     fix_notes = instruction
@@ -724,6 +749,13 @@ def _process_chapter(cfg, paths, plan, toc, store, state, n, log, prefetched=Non
     judge_note = ""
     log(f"\n== Chapter {n}: {blueprint.title} ==")
     for attempt in range(max_rev + 1):
+        # Live pause (web Pause / TUI esc): honor between attempts, and after a write
+        # before the next critique/revision. Mid-token calls still finish first.
+        if _pause_requested(control):
+            if draft:
+                brain.write_text(paths.ch_draft(n), draft)
+            log("[i] paused on request - resumable. Run again to continue.")
+            return "pause"
         if attempt == 0 and n_div > 1 and not base_draft:
             duel = None
             if state.get("skill_duels") and skill_pairs:
@@ -742,6 +774,10 @@ def _process_chapter(cfg, paths, plan, toc, store, state, n, log, prefetched=Non
             draft = _write(fix_notes, base_draft)
             _save_version(paths, _unit_tag, draft,
                           label="draft" if attempt == 0 else f"revision {attempt}")
+            if _pause_requested(control):
+                brain.write_text(paths.ch_draft(n), draft)
+                log("[i] paused on request - resumable. Run again to continue.")
+                return "pause"
             log("   critiquing...")
             crit = _critique(draft)
         glimpse = _draft_glimpse(draft)
@@ -818,6 +854,11 @@ def _process_chapter(cfg, paths, plan, toc, store, state, n, log, prefetched=Non
                 "reason": "evidence gap", "result": f"+{len(brief)} chars"})
         base_draft = draft   # revise the latest attempt, not regenerate from notes alone
 
+    if _pause_requested(control):
+        if draft:
+            brain.write_text(paths.ch_draft(n), draft)
+        log("[i] paused on request - resumable. Run again to continue.")
+        return "pause"
     assert crit is not None and best is not None
     if approved_attempt >= 0 or state.get("autonomous"):
         draft, crit, first_pass = _finalize_unit(
@@ -849,17 +890,22 @@ def _commit(cfg, paths, plan, blueprint, store, n, draft, skill_names, first_pas
     # preserves content, so the facts are identical. strict=True: a failed summary or
     # extraction aborts the commit (nothing written -> the resume guard re-runs the
     # chapter), exactly as the sequential version did.
+    #
+    # no-ai-slop (petergyang/no-ai-slop): EVERY unit runs the de-slop pass before the
+    # chapter file is written, even when the humanize setting is off. Non-negotiable.
     known = store.canon_context()
     tasks = {
         "summary": lambda: nodes.summarize_chapter(cfg, blueprint, draft),
         "extraction": lambda: nodes.extract_canon(cfg, blueprint, draft, known),
+        "deslop": lambda: humanizer.humanize(cfg, draft, register),
     }
-    if humanize:
-        log("   humanizing...")
-        tasks["humanized"] = lambda: humanizer.humanize(cfg, draft, register)
+    log("   [no-ai-slop] de-slop pass before commit...")
     out = concurrency.gather(tasks, strict=True)
 
-    final = out.get("humanized") or draft
+    final = out.get("deslop") or draft
+    # Ensure the required skill is credited on the efficacy index.
+    if skills_mod.REQUIRED_SKILL not in (skill_names or []):
+        skill_names = [skills_mod.REQUIRED_SKILL, *(skill_names or [])]
     extraction = out["extraction"]
     # Crash-safety ordering (A-016): the canon (the durable knowledge base) is committed to
     # SQLite + rendered to markdown BEFORE the chapter .md - which is the resume guard's
@@ -969,13 +1015,14 @@ _BIBLIO_RE = re.compile(r"bibliograph|reference|works.?cited|sources|further.?re
                         re.IGNORECASE)
 
 
-def _production(cfg, paths, plan, store, *, log) -> None:
+def _production(cfg, paths, plan, store, *, log, force: bool = False) -> None:
     # Resume guard (mirrors _produce_article): if production already completed - manuscript
     # assembled AND front/back-matter generated - and we re-enter after a crash/budget pause
     # before the phase advanced to learn, don't pay to regenerate every component again.
+    # `force` = the user explicitly asked for production, so rebuild.
     fm = list(paths.frontmatter.glob("*.md")) if paths.frontmatter.exists() else []
     bm = list(paths.backmatter.glob("*.md")) if paths.backmatter.exists() else []
-    if brain.read_text(paths.manuscript) and (fm or bm):
+    if not force and brain.read_text(paths.manuscript) and (fm or bm):
         log("   [resume] manuscript already assembled - skipping production")
         return
     sources = brain.read_json(paths.sources_json) or []
@@ -1072,7 +1119,7 @@ def run_production(cfg: ModelConfig, uid: str, book_id: str, *, log=print) -> No
     paths, _, plan, _ = _load(uid, book_id)
     store = Store.open(paths)
     try:
-        _production(cfg, paths, plan, store, log=log)
+        _production(cfg, paths, plan, store, log=log, force=True)
     finally:
         store.close()
 
