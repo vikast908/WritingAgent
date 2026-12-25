@@ -27,6 +27,16 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
+      # PyPI has no repo to resolve relative paths against, so the README it shows needs full
+      # addresses. Only this checkout is changed.
+      - name: Point README links at this tag
+        run: |
+          raw="https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/${GITHUB_REF_NAME}"
+          blob="https://github.com/${GITHUB_REPOSITORY}/blob/${GITHUB_REF_NAME}"
+          sed -i -E \
+            -e "s#(src|srcset)=\"assets/#\\1=\"${raw}/assets/#g" \
+            -e "s#\]\(assets/#](${raw}/assets/#g" \
+            -e "s#\]\((docs/|examples/|demo/|benchmarks/|LICENSE|[A-Z]+\.md)#](${blob}/\\1#g" README.md
       - name: Build
         run: |
           python -m pip install --upgrade pip build

@@ -55,10 +55,10 @@ Top use cases (highest value first):
 1. **Technical blog post / explainer** with real citations and diagrams. *(Primary wedge.)*
 2. **Thought-leadership / opinion article** that takes a contestable position.
 3. **Embed generation** in another app via the Python API.
-4. **Book / novel draft** with continuity + front/back matter.
+4. **Book / novel draft** with continuity + front/back matter. *(Beta: not yet measured.)*
 5. **Re-fix an existing piece** for free (`polish`) - clean references, citations, figures.
 
-Essential actions: `write` (one-shot) / `new → run → export`; the live dashboard; `evidence`.
+Essential actions: `write` (one-shot) / `new → run → export`; the browser app (`web`); `evidence`.
 Optional/power: themes, `revise`, `tableread`, `eval`, `praise`, model routing, deep research.
 
 ## 5. Value proposition & differentiation
@@ -122,9 +122,10 @@ audience - and keep the nonfiction default byte-for-byte so the wedge persona se
 ### Now (shipped this session)
 - **Local web dashboard** (`writing-agent web`, plan §25): a browser UI over the same engine the
   TUI drives - pure-stdlib `ThreadingHTTPServer` + SSE + a single-page app (`src/writingagent/webui/`),
-  binding `127.0.0.1` only with no auth and running one job at a time. Studio / Live run / Projects /
-  Project (Overview · Activity · Evals · Artifacts · Rejected · Export · Cost) / Telemetry / Skills /
-  Settings; export in all six formats + a restyle "Rewrite". **This is the local-GUI answer to the
+  binding `127.0.0.1` only with no auth and running one job at a time. Three places since 2026-12-25
+  (plan §27): Write, Library and Settings, plus the page of one piece, where you read it, trace its
+  sources and change it. **It is now the main app:** the TUI is maintained but gets no new features,
+  and books are labelled beta because only articles have been measured. **This is the local-GUI answer to the
   terminal-only ceiling - it is not a hosted SaaS** (still local-first, single-user).
 - **Distribution layer - SEO + promote/repurpose/restyle** (plan §24): the pipeline no longer stops
   at "manuscript on disk". `seo.py` runs a **deterministic on-page audit** (title/meta lengths,
@@ -141,7 +142,7 @@ audience - and keep the nonfiction default byte-for-byte so the wedge persona se
   tier, and auto-scales the run token budget by unit count (`budget_tokens_per_unit`, ~20k/unit +
   overhead) so a full piece *finishes* rather than pausing - targeting **≤100k tokens/article**.
   `max_run_tokens` is a hard ceiling that always wins. Per-node / per-unit telemetry attribution
-  feeds the dashboard Telemetry / Cost views. **Context-compression "headroom" was removed** (it
+  feeds the dashboard's Usage and Cost pages. **Context-compression "headroom" was removed** (it
   saved ~nothing single-turn and hurt the DeepSeek prompt-cache hit rate); prompt-cache pinning
   (`openrouter_providers`) + budget mode are the cost story now.
 - **Craft engine - a great writer across many fields, on a basic model** (plan §22, branch

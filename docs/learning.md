@@ -128,7 +128,7 @@ WritingAgent/
 │   │                        `writing-agent` or `python -m writingagent`
 │   └── resources/         ← shipped data: default model routing, seed skills,
 │                            gold corpus, personas (the ONE copy)
-├── tests/                 ← ~530 automated checks that prove the code works
+├── tests/                 ← ~670 automated checks that prove the code works
 ├── docs/                  ← all project docs: plan.md (the spec, "the law"),
 │                            design.md, prd.md, roadmap.md, learning.md (THIS file),
 │                            proposals/, dev/ (maintainer journals)
@@ -151,7 +151,7 @@ Linux - or wherever `$WRITINGAGENT_HOME` points. The repo stays clean no matter 
 standard professional convention: it keeps the *program* cleanly separated from the *project's other
 stuff* (tests, docs, data), and prevents a whole class of "it worked on my machine" import bugs.
 
-### 4.1 The two doors in (how you talk to it) and the engine room
+### 4.1 The doors in (how you talk to it) and the engine room
 
 The program has a clean separation between **how you interact with it** (the "faces") and **the engine
 that does the work**. This separation is the single most important structural idea, so hold onto it:
@@ -166,10 +166,11 @@ is why the project could be safely reorganised many times without breaking anyth
 
 Files are grouped here by their job. (Line counts are rough, to show relative size.)
 
-#### Group A - The two faces (how you talk to it)
+#### Group A - The faces (how you talk to it)
 
 | File / folder | Plain-English job | Why it's separate |
 |---|---|---|
+| `webui/` (a folder) | The **app in your browser**, and the main way in: write, read the piece with its sources beside it, change a paragraph, bring back an earlier draft, export. It runs on your own computer. | One small server file, one file that prepares a piece for reading, and one page. |
 | `shell/` (a folder) | The **interactive console** (TUI = Text User Interface): the pretty themed prompt, banner, live progress dashboard, the built-in chat assistant, slash-commands like `/help`. | The console is big and visual; it lives in its own folder split into small parts (see §4.3). |
 | `cli/` (a folder) | The **one-shot command line**: `writing-agent new ...`, `writing-agent run`, `writing-agent export ...`. Type one command, it does one thing, it ends. | Good for scripts, automation, and power users who don't want a live session. |
 | `api.py` | The **Python interface** for other programs: `Project(...).run()`, `.export()`. | So developers can embed the writing engine in *their* software. |
@@ -280,6 +281,7 @@ brain/
     │   ├── outline.json / outline.md ← the plan of sections
     │   ├── thesis.json / thesis.md   ← the one arguable claim
     │   ├── section_01.md, ...        ← each committed section
+    │   ├── claims.json               ← what the claim check said about each section
     │   ├── manuscript.md             ← the stitched-together finished piece
     │   ├── manuscript.pdf/.docx/...  ← exported formats
     │   ├── evidence_report.md        ← the thesis + ranked sources ("receipts")
@@ -736,28 +738,35 @@ for "dread", "fury", "envy", or "awe" and it resolves to fear, anger, jealousy, 
 ## 10. How you actually run it
 
 First install it (Python 3.10+): `pip install writing-agent` (or `pipx install writing-agent` to
-keep it isolated). That gives you the `writing-agent` command. Then there are three ways in, all
+keep it isolated). That gives you the `writing-agent` command. Then there are four ways in, all
 backed by the same engine:
 
-1. **Interactive console (most fun):**
+1. **The app in your browser (start here):**
+   ```
+   writing-agent web
+   ```
+   Paste a key (or open the finished example without one), type a topic, pick an angle, and watch the
+   draft appear. Click a source number to see what a sentence rests on, or change a paragraph in place.
+
+2. **Interactive console:**
    ```
    writing-agent           # or: python -m writingagent
    ```
    You get a themed prompt; type a topic or chat with it; watch the live dashboard as it writes.
 
-2. **One-shot commands (good for automation):**
+3. **One-shot commands (good for automation):**
    ```
    writing-agent new --abstract "How vector databases work" --pick 1
    writing-agent run
    writing-agent export pdf
    ```
 
-3. **Fake mode (free, no AI key, to see the whole flow):**
+4. **Fake mode (free, no AI key, to see the whole flow):**
    ```
    WRITINGAGENT_FAKE=1 writing-agent
    ```
    This runs the *entire* process with placeholder text instead of real AI calls - perfect for
-   understanding the machinery without spending anything. (It's also how the ~525 automated tests run.)
+   understanding the machinery without spending anything. (It's also how the ~670 automated tests run.)
 
 To do real runs you need a free **API key** from an AI host (e.g. OpenRouter), placed in a file named
 `.env`. An API key is just a password that lets the program use the AI service on your account. If you
